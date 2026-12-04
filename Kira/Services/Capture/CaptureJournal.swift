@@ -41,6 +41,11 @@ nonisolated struct CaptureJournal: Sendable {
         return data.split(separator: 0x0A).compactMap { try? decoder.decode(RawCapture.self, from: $0) }
     }
 
+    /// Discards everything waiting in the journal. Used by Erase All Data.
+    func clear() {
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+
     /// Replays journaled captures into the store. Captures that still fail stay in the journal.
     /// Returns how many were saved.
     @MainActor @discardableResult

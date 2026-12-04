@@ -146,3 +146,43 @@ The guide's wording and drawings come from public descriptions of the Shortcuts 
 - [ ] Delete removes the card with a haptic.
 - [ ] After the last card, "All caught up" appears.
 - [ ] VoiceOver reads each card's merchant, amount, issue and raw input, and the three actions.
+
+## Milestone 4 — Settings, export, erase, polish
+
+Verified in the Simulator: 141 unit tests (CSV format and escaping, export file contents, erase, category and rule management); screenshots of Settings, Categories, Merchant Rules (with rules, empty, dark), Cards, the export sheet, and Home, Transactions, Review, manual add, the setup guide, Categories and expense detail at an accessibility text size. The exported file was read back from the Simulator. Not exercised: any tapping (editing, reordering, deleting, the erase confirmation), the share sheet, haptics and VoiceOver.
+
+### Categories, rules, cards
+
+- [ ] Add a category with a name, colour and icon; it appears last, and in the category picker when editing an expense.
+- [ ] A name that already exists (any capitalisation) can't be saved and the reason is shown.
+- [ ] Edit a category's name, colour and icon; its expenses and Home's breakdown follow.
+- [ ] Edit → drag to reorder; the picker order follows.
+- [ ] Swipe to delete a category: the dialog states how many expenses and rules are affected, and afterwards those expenses show Uncategorized.
+- [ ] Change an expense's category by hand, then check Merchant Rules: a rule for that merchant has appeared.
+- [ ] Add a rule by hand (for a merchant you will pay next), pay there, and check the payment lands in that category.
+- [ ] Edit and swipe-delete a rule.
+- [ ] Cards lists each card you have paid with; give one a nickname and colour and check Home and Transactions show them.
+- [ ] Delete a card: its payments remain without a card; paying with it again adds it back.
+
+### Export
+
+- [ ] Export as CSV → the sheet shows the right count → Share or Save opens the share sheet.
+- [ ] Save to Files, then open in Numbers: columns line up, dates and amounts are read as dates and numbers, and merchants with commas or quotes stay in one cell.
+- [ ] If you use Excel or Google Sheets, check the same there, including a non-English merchant name.
+- [ ] A foreign currency payment shows its own currency code; a needs-review payment with no amount has a blank Amount.
+- [ ] With no expenses, Export is disabled.
+
+### Erase All Data
+
+- [ ] The confirmation explains that it is permanent and that the Shortcuts automation is not removed.
+- [ ] After erasing: onboarding appears; Home is empty and says "Not set up yet"; Transactions is empty; categories are back to the ten defaults; rules and cards are gone; Kira's notifications are gone from Notification Centre.
+- [ ] Erase while an expense's detail screen is open on another tab: no crash.
+- [ ] With the automation still in Shortcuts, pay once more: the payment is logged into the now-empty app (expected, and what the confirmation warned about).
+
+### Polish and accessibility
+
+- [ ] Settings → Display & Text Size → Larger Text at the maximum: walk Home, Transactions, an expense, manual add, Review, the setup guide and Settings. Nothing important is cut off, and everything can be reached by scrolling.
+- [ ] Reduce Motion on: no count-up, sliding, bouncing or confetti; state still changes correctly.
+- [ ] VoiceOver: swipe through Home, a day of Transactions, a Review card, the Categories list and the colour and icon pickers; everything has a sensible spoken label.
+- [ ] Dark mode: every screen, including the editors and export sheet.
+- [ ] Haptics feel light and appropriate: saving, deleting, selecting a colour or icon, erasing.

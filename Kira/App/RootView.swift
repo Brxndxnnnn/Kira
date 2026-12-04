@@ -7,6 +7,13 @@ enum AppTab: Hashable {
     case settings
 }
 
+/// Screens reachable from Settings.
+enum SettingsRoute: String, Hashable {
+    case categories
+    case rules
+    case cards
+}
+
 /// Cross-tab navigation state.
 @Observable
 final class AppRouter {
@@ -18,6 +25,7 @@ final class AppRouter {
     /// Navigation stacks, owned here so other screens can deep-link into them.
     var homePath: [Expense] = []
     var transactionsPath: [Expense] = []
+    var settingsPath: [SettingsRoute] = []
 }
 
 struct RootView: View {
@@ -35,7 +43,7 @@ struct RootView: View {
                 NavigationStack(path: $router.transactionsPath) { TransactionsView() }
             }
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
-                NavigationStack { SettingsView() }
+                NavigationStack(path: $router.settingsPath) { SettingsView() }
             }
         }
         .environment(router)
@@ -82,6 +90,11 @@ struct RootView: View {
         case "transactions": router.tab = .transactions
         case "settings": router.tab = .settings
         default: break
+        }
+        // `-settingsScreen categories|rules|cards` opens a Settings sub-screen.
+        if let route = defaults.string(forKey: "settingsScreen").flatMap(SettingsRoute.init) {
+            router.tab = .settings
+            router.settingsPath = [route]
         }
         if ProcessInfo.processInfo.arguments.contains("-addExpense") { router.isAddingExpense = true }
         // `-captureAmount "S$12.50" -captureMerchant "TOAST BOX" -captureCard "DBS"` runs the same

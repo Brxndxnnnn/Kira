@@ -1,10 +1,20 @@
 import SwiftData
 import SwiftUI
 
-/// Settings. Capture status, setup and review are here; management screens
-/// (categories, rules, cards, export, erase) arrive in milestone 4.
+/// Settings: capture status and setup, the things Kira organises expenses by
+/// (categories, merchant rules, cards), and the user's data (export, erase).
 struct SettingsView: View {
     @Environment(AppRouter.self) private var router
+    @Environment(\.modelContext) private var context
+    @Query private var expenses: [Expense]
+    @Query private var categories: [Category]
+    @Query private var rules: [MerchantRule]
+    @Query private var cards: [Card]
+    @State private var export: CSVExporter.Export?
+    @State private var exportFailed = false
+    @State private var isConfirmingErase = false
+    @State private var eraseFailed = false
+    @State private var eraseCount = 0
     @Query(filter: #Predicate<Expense> { $0.statusRaw == "needsReview" }) private var needingReview: [Expense]
     @State private var notificationsEnabled = AppSettings.confirmationNotificationsEnabled
     @State private var notificationsDenied = false
@@ -79,6 +89,56 @@ struct SettingsView: View {
                 notificationsDenied = notificationsEnabled && status == .denied
             }
 
+            Section("Organise") {
+                NavigationLink(value: SettingsRoute.categories) {
+                    LabeledContent {
+                        Text("\(categories.count)")
+                    } label: {
+                        Label("Categories", systemImage: "square.grid.2x2.fill")
+                    }
+                }
+                NavigationLink(value: SettingsRoute.rules) {
+                    LabeledContent {
+                        Text("\(rules.count)")
+                    } label: {
+                        Label("Merchant Rules", systemImage: "wand.and.stars")
+                    }
+                }
+                NavigationLink(value: SettingsRoute.cards) {
+                    LabeledContent {
+                        Text("\(cards.count)")
+                    } label: {
+                        Label("Cards", systemImage: "creditcard.fill")
+                    }
+                }
+            }
+
+            Section {
+                Button {
+                    do {
+                        export = try CSVExporter.export(from: context)
+                    } catch {
+                        exportFailed = true
+                    }
+                } label: {
+                    Label("Export as CSV", systemImage: "square.and.arrow.up")
+                }
+                .disabled(expenses.isEmpty)
+
+                Button(role: .destructive) {
+                    isConfirmingErase = true
+                } label: {
+                    Label("Erase All Data", systemImage: "trash")
+                        .foregroundStyle(.red)
+                }
+            } header: {
+                Text("Your Data")
+            } footer: {
+                Text(expenses.isEmpty
+                    ? "There is nothing to export yet."
+                    : "The export contains every expense: date, merchant, amount, currency, category, card, source and note.")
+            }
+
             Section("About") {
                 LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
                 LabeledContent("Currency", value: Money.homeCurrency)
@@ -87,6 +147,58 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Color.kiraBackground)
         .navigationTitle("Settings")
+        .navigationDestination(for: SettingsRoute.self) { route in
+            switch route {
+            case .categories: CategoriesView()
+            case .rules: MerchantRulesView()
+            case .cards: CardsView()
+            }
+        }
+        .sheet(item: $export) { ExportSheet(export: $0) }
+        .onAppear {
+            #if DEBUG
+            // `-exportNow` runs the export at launch, to inspect the sheet and the file.
+            if ProcessInfo.processInfo.arguments.contains("-exportNow"), export == nil {
+                export = try? CSVExporter.export(from: context)
+            }
+            #endif
+        }
+        .alert("Couldn't create the export", isPresented: $exportFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Kira couldn't write the file. Check that this iPhone has free storage and try again.")
+        }
+        .confirmationDialog("Erase all data?", isPresented: $isConfirmingErase, titleVisibility: .visible) {
+            Button("Erase Everything", role: .destructive, action: eraseEverything)
+        } message: {
+            Text("This permanently deletes every expense, card, merchant rule and your own categories from this iPhone. It can't be undone, and there is no other copy unless you exported one.\n\nThe automation in the Shortcuts app is not removed. Delete it there if you want Kira to stop logging payments.")
+        }
+        .alert("Couldn't erase", isPresented: $eraseFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Something went wrong and your data may not have been fully erased. Please try again.")
+        }
+        .sensoryFeedback(.warning, trigger: eraseCount)
+    }
+}
+
+extension SettingsView {
+    private func eraseEverything() {
+        // Leave any screen that is showing an expense before the expenses go away.
+        router.homePath = []
+        router.transactionsPath = []
+        router.settingsPath = []
+        do {
+            try DataEraser.eraseAll(in: context)
+            DataEraser.clearNotifications()
+            notificationsEnabled = AppSettings.confirmationNotificationsEnabled
+            eraseCount += 1
+            // Back to how a fresh install starts.
+            router.tab = .home
+            router.isShowingOnboarding = true
+        } catch {
+            eraseFailed = true
+        }
     }
 }
 

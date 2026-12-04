@@ -108,6 +108,9 @@ private struct ReviewCard: View {
     let onFix: () -> Void
     let onDelete: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var deleteButtonSize: CGFloat = 46
+
     var body: some View {
         KiraCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
@@ -120,12 +123,11 @@ private struct ReviewCard: View {
                         Text(subtitle)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                        // No room beside the name at the largest text sizes.
+                        if typeSize.isAccessibilitySize { amountText }
                     }
                     Spacer(minLength: Theme.Spacing.s)
-                    Text(expense.amount > 0 ? expense.formattedAmount : "—")
-                        .font(.amount(.title3, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(expense.amount > 0 ? .primary : .secondary)
+                    if !typeSize.isAccessibilitySize { amountText.lineLimit(1).fixedSize() }
                 }
                 .accessibilityElement(children: .combine)
 
@@ -158,7 +160,7 @@ private struct ReviewCard: View {
                     Button(role: .destructive, action: onDelete) {
                         Image(systemName: "trash")
                             .font(.subheadline.weight(.semibold))
-                            .frame(width: 46, height: 46)
+                            .frame(width: deleteButtonSize, height: deleteButtonSize)
                             .background(.red.opacity(0.12), in: .circle)
                     }
                     .buttonStyle(PressableStyle())
@@ -197,6 +199,13 @@ private struct ReviewCard: View {
             Button("Fix…", systemImage: "pencil", action: onFix)
             Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
         }
+    }
+
+    private var amountText: some View {
+        Text(expense.amount > 0 ? expense.formattedAmount : "—")
+            .font(.amount(.title3, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(expense.amount > 0 ? .primary : .secondary)
     }
 
     private var subtitle: String {

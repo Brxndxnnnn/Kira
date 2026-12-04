@@ -17,6 +17,8 @@ struct MockShortcutsScreen: View {
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.08), radius: 24, y: 10)
+        // A drawing of fixed width: its labels stop growing before they no longer fit.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityHidden(true)
     }
 

@@ -2,7 +2,7 @@
 
 A native iOS expense tracker for Singapore that logs Apple Pay payments automatically through the Shortcuts "Transaction" automation. Everything stays on the device: no accounts, no analytics, no network calls, no third-party dependencies.
 
-**Status:** milestones 1 to 3 of 4 are built: the app shell and screens, the capture pipeline with its two App Intents, and onboarding, the setup guide, Verify setup, capture status and Review. Capture has been exercised in the Simulator through a debug hook only; the real Wallet trigger and the Shortcuts screens the guide describes need an iPhone (see [DEVICE_TESTS.md](DEVICE_TESTS.md)). See [Milestones](#milestones).
+**Status:** all four version 1 milestones are built. Everything has been built, unit tested and looked at in the Simulator. What the Simulator cannot do is fire the Wallet automation, so capture has only been exercised there through a debug hook; the real trigger, and the Shortcuts screens the setup guide describes, need an iPhone (see [DEVICE_TESTS.md](DEVICE_TESTS.md)). See [Milestones](#milestones).
 
 ## Requirements
 
@@ -35,6 +35,8 @@ Debug builds accept these, which is how screens are inspected from the command l
 | `-showOnboarding` / `-skipOnboarding` | Force or suppress the welcome screens (demo-data launches skip them by default) |
 | `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (0–8; 8 is Verify) |
 | `-showReview` | Open the Review queue |
+| `-settingsScreen categories\|rules\|cards` | Open a Settings sub-screen |
+| `-exportNow` | With `-tab settings`: write the CSV export and show the export sheet |
 | `-captureDelay N` | Wait N seconds before the simulated capture below, to watch the UI react |
 | `-captureMerchant "…" -captureAmount "…" -captureCard "…"` | Run one capture through the same path as the Wallet automation (the Simulator cannot fire the real trigger). Uses whichever store the launch is using, so without `-sampleData` it writes to the real one |
 
@@ -55,7 +57,8 @@ Kira/
   DesignSystem/   Theme (spacing, radii, motion, palette, fonts), Components (cards, rows, chips, empty states)
   Models/         SwiftData models: Expense, Category, MerchantRule, Card
   Services/       KiraStore (container), Seeder (default categories), Money (formatting),
-                  ExpenseEditor (user-driven mutations), SampleData (debug only)
+                  ExpenseEditor (user-driven mutations), CSVExporter, DataEraser,
+                  SampleData (debug only)
     Capture/      RawCapture + CapturePipeline, AmountParser, MerchantCleaner, Categorizer,
                   CaptureCoordinator, CaptureJournal, CaptureNotifier
   Intents/        LogWalletTransaction, AddExpense (+ CategoryEntity, KiraShortcuts)
@@ -66,7 +69,8 @@ Kira/
     Onboarding/   OnboardingView (welcome pages, then the guide)
     Setup/        SetupStep (the guide's content), SetupGuideView, MockShortcutsScreen, VerifySetupView
     Review/       ReviewView (queue of needs-review captures)
-    Settings/     SettingsView
+    Settings/     SettingsView, CategoriesView, MerchantRulesView, CardsView,
+                  ExportSheet, SwatchPickers (colour and icon pickers)
 KiraTests/        Swift Testing unit tests
 Config/           Entitlements
 ```
@@ -92,6 +96,21 @@ The store is a single SwiftData file in the App Group container (`KiraStore.stor
 | `Card` | `name` as Wallet reports it, optional `nickname`, colour, `lastUsedAt` |
 
 `Expense.source` is stored as an open string (`ExpenseSource` is a `RawRepresentable` struct, not a closed enum), so a new source needs no schema migration.
+
+## Settings, export and erase
+
+- **Categories** can be added, renamed, recoloured, reordered and deleted. Names are unique (ignoring case), because Shortcuts and the Add Expense intent refer to a category by name. Deleting a category leaves its expenses Uncategorized and removes the merchant rules that pointed to it.
+- **Merchant rules** are written by Kira when a category is corrected by hand, and can be added or edited directly. A rule matches when the merchant name contains its text; the longest matching rule wins. Rules affect new captures only.
+- **Cards** are created by the pipeline; the user can give one a nickname and a colour, or delete it (its payments stay, without a card).
+- **CSV export** (`CSVExporter`) writes every expense, newest first, to a file in the app's temporary folder and hands it to the share sheet. The format is RFC 4180 with CRLF line endings and a UTF-8 byte-order mark (for Excel). Columns: Date, Time, Merchant, Amount, Currency, Category, Card, Source, Status, Note, Original Merchant. Dates are in the device's time zone; amounts are plain decimals with the currency's usual decimal places; an unread amount is left blank. Text that a spreadsheet would run as a formula (starting with `=`, `+`, `-` or `@`) gets a leading apostrophe. Each export deletes the previous file.
+- **Erase All Data** (`DataEraser`) deletes every expense, card, rule and category, reinstalls the default categories, resets preferences, empties the capture journal and export folder, clears Kira's notifications, and shows onboarding again. It cannot remove the automation in Shortcuts, and says so before erasing.
+
+## Accessibility
+
+- **Dynamic Type:** text uses system text styles throughout. At accessibility sizes, expense rows and Review cards switch to a stacked layout so nothing is truncated. Two things deliberately stop growing: the amount keypad's digits and the setup guide's drawings, which are fixed-size and would otherwise clip.
+- **Reduce Motion:** animations go through `kiraAnimation` or `Theme.Motion.resolve`, which turn them off; the confetti is skipped.
+- **VoiceOver:** rows are read as one element with a full description; decorative drawings and icons are hidden; pickers announce their selection.
+- **Dark mode:** colours come from system semantic colours plus a fixed palette chosen to read on both backgrounds.
 
 ## Capture
 
@@ -146,6 +165,6 @@ Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsRevie
 1. **Done** — Design system, data model, sample data, tab shell, Home, Transactions, manual add.
 2. **Done** — `LogWalletTransaction` and `AddExpense` intents, amount parsing, merchant clean-up, categorisation, duplicate guard.
 3. **Done** — Onboarding, setup guide, Verify setup, capture status, Review.
-4. Settings, CSV export, polish pass.
+4. **Done** — Settings (categories, merchant rules, cards, notifications, CSV export, erase all data) and a polish pass on motion, empty states and accessibility.
 
 Anything that can only be checked on a physical iPhone is tracked in [DEVICE_TESTS.md](DEVICE_TESTS.md).

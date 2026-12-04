@@ -107,6 +107,11 @@ enum SampleData {
             status: .needsReview, rawInput: #"merchant=" " | amount="S$42.80" | card="Trust Link Card""#
         ))
 
+        // Rules as Kira would have learned them from category corrections.
+        context.insert(MerchantRule(pattern: "don don donki", category: byName["Groceries"]))
+        context.insert(MerchantRule(pattern: "happy paws vet", category: byName["Health"]))
+        context.insert(MerchantRule(pattern: "apple.com", category: byName["Entertainment"]))
+
         try context.save()
     }
 

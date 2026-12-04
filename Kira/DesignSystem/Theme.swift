@@ -56,6 +56,15 @@ nonisolated enum Palette {
     static let cardColors = [slate, indigo, red, teal, brown, purple, green, blue]
 
     static let all = [orange, green, blue, pink, yellow, red, purple, teal, indigo, slate, brown, mint]
+
+    /// Spoken name of a palette colour, for VoiceOver.
+    static func name(for hex: String) -> String {
+        let names = [
+            orange: "Orange", green: "Green", blue: "Blue", pink: "Pink", yellow: "Yellow", red: "Red",
+            purple: "Purple", teal: "Teal", indigo: "Indigo", slate: "Grey", brown: "Brown", mint: "Mint",
+        ]
+        return names[hex.uppercased()] ?? "Colour"
+    }
 }
 
 extension Color {

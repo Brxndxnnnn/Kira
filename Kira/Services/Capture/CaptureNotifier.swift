@@ -8,6 +8,7 @@ nonisolated enum AppSettings {
         static let onboardingCompleted = "hasCompletedOnboarding"
         static let setupGuideStep = "setupGuideStep"
         static let verifyStartedAt = "verifyStartedAt"
+        static let all = [notifications, onboardingCompleted, setupGuideStep, verifyStartedAt]
     }
 
     static var defaults: UserDefaults { UserDefaults(suiteName: KiraStore.appGroupID) ?? .standard }
@@ -16,6 +17,11 @@ nonisolated enum AppSettings {
     static var confirmationNotificationsEnabled: Bool {
         get { defaults.object(forKey: Key.notifications) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.notifications) }
+    }
+
+    /// Puts every preference back to its default.
+    static func reset(in defaults: UserDefaults = AppSettings.defaults) {
+        for key in Key.all { defaults.removeObject(forKey: key) }
     }
 
     /// True once the welcome screens have been finished or skipped.

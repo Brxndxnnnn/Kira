@@ -77,35 +77,48 @@ struct ExpenseRow: View {
     /// Day-grouped lists show the time; mixed lists show the date.
     var showsDate = false
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(spacing: Theme.Spacing.m) {
-            CategoryIcon(category: expense.category)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(expense.displayMerchant)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: Theme.Spacing.s)
-
-            VStack(alignment: .trailing, spacing: 2) {
-                // An unread amount is shown as a dash rather than a misleading "$0.00".
-                Text(amountUnknown ? "—" : expense.formattedAmount)
-                    .font(.amount(.body))
-                    .monospacedDigit()
-                    .foregroundStyle(amountUnknown ? .secondary : .primary)
-                if expense.needsReview {
-                    HStack(spacing: 3) {
-                        Image(systemName: "exclamationmark.circle.fill")
-                        Text("Review")
+        Group {
+            if typeSize.isAccessibilitySize {
+                // At the largest text sizes there is no room for two columns:
+                // everything stacks, and nothing is truncated.
+                HStack(alignment: .top, spacing: Theme.Spacing.m) {
+                    CategoryIcon(category: expense.category)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(expense.displayMerchant)
+                            .font(.body.weight(.medium))
+                        amountText
+                        Text(subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        reviewBadge
                     }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    Spacer(minLength: 0)
+                }
+            } else {
+                HStack(spacing: Theme.Spacing.m) {
+                    CategoryIcon(category: expense.category)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(expense.displayMerchant)
+                            .font(.body.weight(.medium))
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: Theme.Spacing.s)
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        amountText
+                            .lineLimit(1)
+                            .fixedSize()
+                        reviewBadge
+                    }
                 }
             }
         }
@@ -115,6 +128,28 @@ struct ExpenseRow: View {
     }
 
     private var amountUnknown: Bool { expense.needsReview && expense.amount == 0 }
+
+    /// An unread amount is shown as a dash rather than a misleading "$0.00".
+    private var amountText: some View {
+        Text(amountUnknown ? "—" : expense.formattedAmount)
+            .font(.amount(.body))
+            .monospacedDigit()
+            .foregroundStyle(amountUnknown ? .secondary : .primary)
+    }
+
+    @ViewBuilder
+    private var reviewBadge: some View {
+        if expense.needsReview {
+            HStack(spacing: 3) {
+                Image(systemName: "exclamationmark.circle.fill")
+                Text("Review")
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.orange)
+            .lineLimit(1)
+            .fixedSize()
+        }
+    }
 
     /// Card name goes last so it is the part that truncates on narrow screens.
     private var subtitle: String {

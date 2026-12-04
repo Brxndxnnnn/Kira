@@ -38,6 +38,8 @@ struct AmountKeypad: View {
                 .accessibilityLabel(accessibilityLabel(for: key))
             }
         }
+        // Keys are a fixed height and already large; the digits stop growing with them.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .sensoryFeedback(.impact(weight: .light), trigger: pressCount)
     }
 
