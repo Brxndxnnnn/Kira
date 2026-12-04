@@ -2,7 +2,7 @@
 
 A native iOS expense tracker for Singapore that logs Apple Pay payments automatically through the Shortcuts "Transaction" automation. Everything stays on the device: no accounts, no analytics, no network calls, no third-party dependencies.
 
-**Status:** milestone 1 of 4 is built (design system, data model, Home, Transactions, manual add). Automatic capture arrives in milestone 2. See [Milestones](#milestones).
+**Status:** milestones 1 and 2 of 4 are built: the app shell and screens, and the capture pipeline with its two App Intents. Capture has been exercised in the Simulator through a debug hook only; the real Wallet trigger needs an iPhone (see [DEVICE_TESTS.md](DEVICE_TESTS.md)). The in-app setup guide arrives in milestone 3. See [Milestones](#milestones).
 
 ## Requirements
 
@@ -32,6 +32,14 @@ Debug builds accept these, which is how screens are inspected from the command l
 | `-tab transactions` / `-tab settings` | Open on that tab |
 | `-addExpense` | Open the manual-add sheet |
 | `-openFirst` | With `-tab transactions`, push the newest expense's detail |
+| `-captureMerchant "…" -captureAmount "…" -captureCard "…"` | Run one capture through the same path as the Wallet automation (the Simulator cannot fire the real trigger). Uses whichever store the launch is using, so without `-sampleData` it writes to the real one |
+
+Example:
+
+```sh
+xcrun simctl launch booted app.kira.Kira \
+  -captureMerchant "TOAST BOX 0123 SINGAPORE SG" -captureAmount 'S$12.50' -captureCard "DBS Altitude Visa"
+```
 
 ## Architecture
 
@@ -44,6 +52,9 @@ Kira/
   Models/         SwiftData models: Expense, Category, MerchantRule, Card
   Services/       KiraStore (container), Seeder (default categories), Money (formatting),
                   ExpenseEditor (user-driven mutations), SampleData (debug only)
+    Capture/      RawCapture + CapturePipeline, AmountParser, MerchantCleaner, Categorizer,
+                  CaptureCoordinator, CaptureJournal, CaptureNotifier
+  Intents/        LogWalletTransaction, AddExpense (+ CategoryEntity, KiraShortcuts)
   Features/
     Home/         HomeSummary (pure derivation), HomeView, CategoryBreakdownCard
     Transactions/ TransactionsViewModel (search, filters, day grouping), list, detail, category picker
@@ -75,22 +86,54 @@ The store is a single SwiftData file in the App Group container (`KiraStore.stor
 
 `Expense.source` is stored as an open string (`ExpenseSource` is a `RawRepresentable` struct, not a closed enum), so a new source needs no schema migration.
 
+## Capture
+
+### Setting up the automation
+
+Kira cannot create the automation itself. In the Shortcuts app: **Automation → New Automation → Transaction** (named "Wallet" on newer iOS versions) → choose your cards → **Run Immediately** → add the action **Log Apple Pay Transaction** (Kira) → set its Merchant, Amount and Card fields to the **Shortcut Input**'s Merchant, Amount and Card. Milestone 3 adds an in-app guide for this.
+
+### What is and is not known about the trigger
+
+Apple's Shortcuts User Guide confirms only that a Transaction automation exists and can run without asking. It does not document the fields the trigger provides or their format. Developer-forum reports (not confirmed by Apple) say that Merchant and Amount sometimes arrive empty or as 0, that the trigger can fire for declined payments, that it sometimes times out before running, and that it cannot be tested in the Simulator.
+
+The intent is therefore built to accept anything:
+
+- All three parameters are **optional text**. Shortcuts converts whatever it has to a string, and a missing value never makes the system stop and ask (which would stall a background run).
+- `openAppWhenRun` is false and `authenticationPolicy` is `.alwaysAllowed`, so it runs with Kira closed and the phone locked.
+- Anything that cannot be read is still saved, as `needsReview`, with the verbatim input in `rawInput`.
+
+The real formats are recorded per scenario in [DEVICE_TESTS.md](DEVICE_TESTS.md).
+
+### The pipeline
+
+Every source builds a `RawCapture` (merchant text, amount text, card text, date, source) and passes it to `CapturePipeline.ingest`, which:
+
+1. **Parses the amount** (`AmountParser`) into a `Decimal` and ISO currency code. Handles `S$12.50`, `$12.50`, `SGD 12.50`, `12,50`, `1.234,56 €`, `US$1,234.56`, signs, other digit sets. A bare `$` or no symbol means the home currency. Returns nil instead of guessing when the text is not clearly one amount.
+2. **Cleans the merchant** (`MerchantCleaner`): strips processor prefixes (`SQ *`), trailing store codes, `SINGAPORE SG`, `PTE LTD`; fixes shouting capitals while keeping initialisms (NTUC, KFC) and brand spellings (McDonald's). The raw value is kept in `rawMerchant`.
+3. **Marks it complete or not.** A missing or unparseable amount, an amount of zero or less, or an empty merchant makes the entry `needsReview`.
+4. **Checks for a duplicate**: same source, card, amount, currency and merchant within 60 seconds returns the existing expense instead of saving another. Incomplete captures are never deduplicated, because two unreadable captures may be two payments.
+5. **Finds or creates the card** by the name Wallet reported.
+6. **Categorises** (`Categorizer`): the user's `MerchantRule`s first (longest matching pattern wins), then a built-in list of common Singapore merchants and keywords. Rules are learned whenever the user sets a category by hand (swipe, detail screen, or the editor).
+7. **Saves.**
+
+`CaptureCoordinator` wraps this for intents: it runs the pipeline on the shared store, posts the optional confirmation notification (`CaptureNotifier`, local only, off-switch in Settings) and returns the dialog text ("Logged $12.50 at Toast Box"). If the store cannot be opened or the save fails, the raw capture is appended to `pending-captures.jsonl` beside the store (`CaptureJournal`) and replayed on the next app launch.
+
+`AddExpense(amount, merchant, category)` is the Siri/manual-shortcut intent. Its amount is an `IntentCurrencyAmount` (a `Decimal`), and it goes through the same pipeline with preset values.
+
 ## Adding a capture source
 
-> The capture pipeline is built in milestone 2; this section describes the seam that exists today and will be completed then.
+To add a source such as bank notifications:
 
-Every expense records where it came from in `source`. To add a source such as bank notifications:
+1. Add a constant to `ExpenseSource` (`static let bankNotification = ExpenseSource(rawValue: "bankNotification")`) with its label and symbol. `source` is stored as an open string, so no migration is needed.
+2. Write the entry point (an App Intent, an extension, a share action) that collects whatever the source provides.
+3. Build a `RawCapture(source: .bankNotification, merchant:, amount:, card:, date:)` from the unprocessed text and call `CaptureCoordinator.handle(_:)` (or `CapturePipeline().ingest(_:in:)` directly if you manage the context yourself). If the source already has structured values, set `presetAmount` / `presetCurrencyCode` / `presetCategoryName` instead of text.
 
-1. Add a constant to `ExpenseSource` (`static let bankNotification = ExpenseSource(rawValue: "bankNotification")`) with its label and symbol.
-2. Turn whatever the source provides into the pipeline's raw-capture input (merchant text, amount text, card text, the verbatim raw input) and hand it to the capture pipeline. Parsing, merchant clean-up, categorisation, duplicate detection and the `needsReview` fallback are shared by all sources.
-3. Add the entry point (an App Intent, an extension, a share action) that collects the input and calls the pipeline.
-
-Nothing in the UI needs to change: lists, totals and the detail screen read `source` generically.
+Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsReview` fallback, the journal and the notification are shared, and nothing in the UI needs to change: lists, totals and the detail screen read `source` generically. If the new source can report the same payment as the Wallet automation, extend `findDuplicate` to compare across sources (today it only compares within one source).
 
 ## Milestones
 
 1. **Done** — Design system, data model, sample data, tab shell, Home, Transactions, manual add.
-2. `LogWalletTransaction` and `AddExpense` intents, amount parsing, merchant clean-up, categorisation, duplicate guard.
+2. **Done** — `LogWalletTransaction` and `AddExpense` intents, amount parsing, merchant clean-up, categorisation, duplicate guard.
 3. Onboarding, setup guide, Verify setup, capture status, Review.
 4. Settings, CSV export, polish pass.
 

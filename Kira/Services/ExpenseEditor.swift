@@ -6,6 +6,8 @@ import SwiftData
 enum ExpenseEditor {
     static func setCategory(_ category: Category?, for expense: Expense, in context: ModelContext) {
         expense.category = category
+        // A manual choice teaches Kira where this merchant belongs next time.
+        Categorizer.learn(merchant: expense.merchant, category: category, in: context)
         save(context)
     }
 

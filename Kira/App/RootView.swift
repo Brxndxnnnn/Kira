@@ -26,6 +26,7 @@ final class AppRouter {
 
 struct RootView: View {
     @State private var router = AppRouter()
+    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         @Bindable var router = router
@@ -59,6 +60,20 @@ struct RootView: View {
         default: break
         }
         if ProcessInfo.processInfo.arguments.contains("-addExpense") { router.isAddingExpense = true }
+        // `-captureAmount "S$12.50" -captureMerchant "TOAST BOX" -captureCard "DBS"` runs the same
+        // code path as the Wallet automation, which the Simulator cannot trigger.
+        if defaults.object(forKey: "captureAmount") != nil || defaults.object(forKey: "captureMerchant") != nil {
+            let capture = RawCapture(
+                source: .applePay,
+                merchant: defaults.string(forKey: "captureMerchant"),
+                amount: defaults.string(forKey: "captureAmount"),
+                card: defaults.string(forKey: "captureCard")
+            )
+            Task {
+                let dialog = await CaptureCoordinator.handle(capture, in: modelContext)
+                print("Simulated capture: \(dialog)")
+            }
+        }
         #endif
     }
 }

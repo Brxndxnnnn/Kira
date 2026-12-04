@@ -1,0 +1,158 @@
+import Foundation
+import SwiftData
+
+/// What a capture source hands to Kira: unprocessed text, exactly as received.
+/// Every source (the Wallet automation today; notifications, SMS or email
+/// later) builds one of these and passes it to `CapturePipeline.ingest`.
+nonisolated struct RawCapture: Codable, Equatable, Sendable {
+    /// `ExpenseSource.rawValue`.
+    var source: String
+    var merchant: String?
+    var amount: String?
+    var card: String?
+    var date: Date = .now
+    var note: String = ""
+
+    /// For sources that already have structured values (Siri, manual shortcuts):
+    /// when set, these are used instead of parsing `amount` text.
+    var presetAmount: Decimal?
+    var presetCurrencyCode: String?
+    /// Category chosen explicitly by the user; skips auto-categorisation.
+    var presetCategoryName: String?
+
+    init(source: ExpenseSource, merchant: String? = nil, amount: String? = nil, card: String? = nil, date: Date = .now) {
+        self.source = source.rawValue
+        self.merchant = merchant
+        self.amount = amount
+        self.card = card
+        self.date = date
+    }
+
+    /// Verbatim record of what arrived, stored on the expense for review and debugging.
+    var rawInput: String {
+        func show(_ value: String?) -> String { value.map { "\"\($0)\"" } ?? "<none>" }
+        var text = "merchant=\(show(merchant)) | amount=\(show(amount)) | card=\(show(card))"
+        if let presetAmount { text += " | value=\(presetAmount) \(presetCurrencyCode ?? "")" }
+        return text
+    }
+}
+
+enum CaptureOutcome: Equatable {
+    /// Saved as a confirmed expense.
+    case logged
+    /// Saved, but the amount or merchant could not be read.
+    case needsReview
+    /// Matched an expense captured moments ago; nothing new was saved.
+    case duplicate
+}
+
+struct CaptureResult {
+    let expense: Expense
+    let outcome: CaptureOutcome
+
+    /// Short spoken/displayed confirmation, e.g. "Logged $12.50 at Toast Box".
+    var dialog: String {
+        switch outcome {
+        case .logged:
+            "Logged \(expense.formattedAmount) at \(expense.displayMerchant)"
+        case .duplicate:
+            "Already logged \(expense.formattedAmount) at \(expense.displayMerchant)"
+        case .needsReview:
+            "Saved a payment to review in Kira"
+        }
+    }
+}
+
+/// The shared path from "something was captured" to "an expense is saved":
+/// parse the amount, clean the merchant, find or create the card, categorise,
+/// guard against duplicates, and fall back to `needsReview` instead of ever
+/// dropping a transaction.
+struct CapturePipeline {
+    /// Two captures with the same card, amount and merchant this close together
+    /// are treated as one payment reported twice.
+    var duplicateWindow: TimeInterval = 60
+    var homeCurrency = Money.homeCurrency
+
+    @discardableResult
+    func ingest(_ capture: RawCapture, in context: ModelContext) throws -> CaptureResult {
+        try Seeder.ensureDefaults(in: context)
+
+        let parsed: ParsedAmount? = if let preset = capture.presetAmount {
+            ParsedAmount(amount: preset, currencyCode: capture.presetCurrencyCode ?? homeCurrency, currencyWasExplicit: true)
+        } else {
+            AmountParser.parse(capture.amount, homeCurrency: homeCurrency)
+        }
+        let merchant = MerchantCleaner.clean(capture.merchant)
+        let rawMerchant = capture.merchant?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cardName = capture.card?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        // A zero or negative amount is not a payment we can trust (the trigger is
+        // known to deliver 0 on occasion), so a person should look at it.
+        let amountIsUsable = (parsed?.amount ?? 0) > 0
+        let isComplete = amountIsUsable && !merchant.isEmpty
+
+        // Only complete captures can be recognised as duplicates. Two unreadable
+        // captures may be two different payments, and losing one is worse than keeping both.
+        if isComplete, let parsed,
+           let existing = try findDuplicate(of: capture, merchant: merchant, parsed: parsed, cardName: cardName, in: context) {
+            return CaptureResult(expense: existing, outcome: .duplicate)
+        }
+
+        let card = try findOrCreateCard(named: cardName, usedAt: capture.date, in: context)
+        let category = try resolveCategory(for: capture, merchant: merchant, in: context)
+
+        let expense = Expense(
+            amount: parsed?.amount ?? 0,
+            currencyCode: parsed?.currencyCode ?? homeCurrency,
+            merchant: merchant,
+            rawMerchant: rawMerchant?.isEmpty == false ? rawMerchant : nil,
+            category: category,
+            card: card,
+            date: capture.date,
+            source: ExpenseSource(rawValue: capture.source),
+            status: isComplete ? .confirmed : .needsReview,
+            note: capture.note,
+            rawInput: capture.rawInput
+        )
+        context.insert(expense)
+        try context.save()
+        return CaptureResult(expense: expense, outcome: isComplete ? .logged : .needsReview)
+    }
+
+    private func findDuplicate(
+        of capture: RawCapture, merchant: String, parsed: ParsedAmount, cardName: String, in context: ModelContext
+    ) throws -> Expense? {
+        let lower = capture.date.addingTimeInterval(-duplicateWindow)
+        let upper = capture.date.addingTimeInterval(duplicateWindow)
+        let source = capture.source
+        let candidates = try context.fetch(FetchDescriptor<Expense>(
+            predicate: #Predicate { $0.date >= lower && $0.date <= upper && $0.sourceRaw == source }
+        ))
+        return candidates.first { candidate in
+            candidate.amount == parsed.amount
+                && candidate.currencyCode == parsed.currencyCode
+                && candidate.merchant.caseInsensitiveCompare(merchant) == .orderedSame
+                && (candidate.card?.name ?? "").caseInsensitiveCompare(cardName) == .orderedSame
+        }
+    }
+
+    /// Cards are keyed by the name Wallet reports. The first time a name appears a card is created for it.
+    private func findOrCreateCard(named name: String, usedAt date: Date, in context: ModelContext) throws -> Card? {
+        guard !name.isEmpty else { return nil }
+        let cards = try context.fetch(FetchDescriptor<Card>())
+        if let card = cards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            if (card.lastUsedAt ?? .distantPast) < date { card.lastUsedAt = date }
+            return card
+        }
+        let card = Card(name: name, colorHex: Palette.cardColors[cards.count % Palette.cardColors.count], lastUsedAt: date)
+        context.insert(card)
+        return card
+    }
+
+    private func resolveCategory(for capture: RawCapture, merchant: String, in context: ModelContext) throws -> Category? {
+        if let name = capture.presetCategoryName {
+            return try context.fetch(FetchDescriptor<Category>()).first { $0.name == name }
+        }
+        return try Categorizer.category(for: merchant, in: context)
+    }
+}

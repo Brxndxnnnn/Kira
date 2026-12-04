@@ -35,6 +35,12 @@ final class ExpenseEditorViewModel {
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let expense: Expense
+        // Learn only from a deliberate pairing: a typed merchant with a newly chosen category.
+        let categoryChanged = editing?.category?.persistentModelID != category?.persistentModelID
+        if !trimmedMerchant.isEmpty, category != nil, editing == nil || categoryChanged {
+            Categorizer.learn(merchant: trimmedMerchant, category: category, in: context)
+        }
+
         if let editing {
             expense = editing
             expense.amount = entry.value

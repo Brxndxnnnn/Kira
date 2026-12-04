@@ -20,6 +20,8 @@ struct KiraApp: App {
         }
         #endif
         container = KiraStore.shared
+        // Replay any capture that could not be saved when it arrived.
+        CaptureJournal.shared.drain(into: container.mainContext)
     }
 
     var body: some Scene {

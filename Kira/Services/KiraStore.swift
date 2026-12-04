@@ -13,17 +13,27 @@ enum KiraStore {
         Schema([Expense.self, Category.self, MerchantRule.self, Card.self])
     }
 
-    /// The single on-disk container, shared by the UI and by App Intents.
-    static let shared: ModelContainer = {
+    /// Opened once per process and reused by the UI and by App Intents.
+    private static let opened: Result<ModelContainer, Error> = Result {
+        let container = try makeContainer()
+        try Seeder.ensureDefaults(in: container.mainContext)
+        return container
+    }
+
+    /// The single on-disk container. Throws instead of crashing, so a capture
+    /// arriving while the store is unusable can be journaled rather than lost.
+    static func container() throws -> ModelContainer {
+        try opened.get()
+    }
+
+    /// The container for the UI, which cannot run without it.
+    static var shared: ModelContainer {
         do {
-            let container = try makeContainer()
-            try Seeder.ensureDefaults(in: container.mainContext)
-            return container
+            return try container()
         } catch {
-            // Without a store the app can neither show nor capture anything.
             fatalError("Kira could not open its data store: \(error)")
         }
-    }()
+    }
 
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
         let configuration: ModelConfiguration

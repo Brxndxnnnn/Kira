@@ -52,6 +52,9 @@ nonisolated enum Palette {
     static let brown = "#B08968"
     static let mint = "#3CCFA4"
 
+    /// Order in which automatically created cards are coloured.
+    static let cardColors = [slate, indigo, red, teal, brown, purple, green, blue]
+
     static let all = [orange, green, blue, pink, yellow, red, purple, teal, indigo, slate, brown, mint]
 }
 
