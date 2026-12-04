@@ -140,7 +140,7 @@ struct SettingsView: View {
             }
 
             Section("About") {
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
+                LabeledContent("Version", value: AppVersion.display)
                 LabeledContent("Currency", value: Money.homeCurrency)
             }
         }
@@ -179,6 +179,16 @@ struct SettingsView: View {
             Text("Something went wrong and your data may not have been fully erased. Please try again.")
         }
         .sensoryFeedback(.warning, trigger: eraseCount)
+    }
+}
+
+/// The app's version as shown to the user and asked for in bug reports, e.g. "1.0.0 (12)".
+enum AppVersion {
+    static var display: String {
+        let info = Bundle.main.infoDictionary
+        guard let version = info?["CFBundleShortVersionString"] as? String else { return "–" }
+        guard let build = info?["CFBundleVersion"] as? String else { return version }
+        return "\(version) (\(build))"
     }
 }
 

@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in Kira is wrong or broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Apple Pay capture (Shortcuts automation)
+        - Home
+        - Transactions
+        - Review
+        - Setup guide or onboarding
+        - Settings, export or erase
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kira version and build
+      description: Settings → About, e.g. 1.0.0 (12)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: iPhone model and iOS version
+    validations:
+      required: true
+  - type: textarea
+    id: raw
+    attributes:
+      label: For capture problems, what Kira received
+      description: Open the expense (or Review) and copy the "Raw input" text. Remove anything you don't want public; this repository is public.

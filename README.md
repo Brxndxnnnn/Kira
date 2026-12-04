@@ -1,5 +1,7 @@
 # Kira
 
+[![CI](https://github.com/Brxndxnnnn/Kira/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Brxndxnnnn/Kira/actions/workflows/ci.yml)
+
 A native iOS expense tracker for Singapore that logs Apple Pay payments automatically through the Shortcuts "Transaction" automation. Everything stays on the device: no accounts, no analytics, no network calls, no third-party dependencies.
 
 **Status:** all four version 1 milestones are built. Everything has been built, unit tested and looked at in the Simulator. What the Simulator cannot do is fire the Wallet automation, so capture has only been exercised there through a debug hook; the real trigger, and the Shortcuts screens the setup guide describes, need an iPhone (see [DEVICE_TESTS.md](DEVICE_TESTS.md)). See [Milestones](#milestones).
@@ -159,6 +161,10 @@ To add a source such as bank notifications:
 3. Build a `RawCapture(source: .bankNotification, merchant:, amount:, card:, date:)` from the unprocessed text and call `CaptureCoordinator.handle(_:)` (or `CapturePipeline().ingest(_:in:)` directly if you manage the context yourself). If the source already has structured values, set `presetAmount` / `presetCurrencyCode` / `presetCategoryName` instead of text.
 
 Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsReview` fallback, the journal and the notification are shared, and nothing in the UI needs to change: lists, totals and the detail screen read `source` generically. If the new source can report the same payment as the Wallet automation, extend `findDuplicate` to compare across sources (today it only compares within one source).
+
+## Development workflow
+
+`main` is always releasable and is changed only through pull requests. Every pull request is built and tested by CI (`scripts/ci.sh`, the same script you run locally). A release is a version tag on `main`, which uploads the build to TestFlight. Branch naming, the pull request checklist, versioning, releasing and hotfixes are described in [CONTRIBUTING.md](CONTRIBUTING.md); user-visible changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 
 ## Milestones
 

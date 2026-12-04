@@ -1,0 +1,134 @@
+name: Release
+
+# Pushing a tag like v1.2.0 builds that commit, uploads it to App Store Connect
+# (TestFlight) and publishes a GitHub release. See CONTRIBUTING.md, "Releasing".
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  XCODE_APP: /Applications/Xcode_27.2.app
+
+jobs:
+  verify:
+    name: Verify tag
+    runs-on: xcode-27
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
+
+      - name: Tag must be on main and match the app version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          scripts/check-release.sh "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests and Release build
+        run: scripts/ci.sh
+
+  testflight:
+    name: Upload to TestFlight
+    needs: verify
+    runs-on: xcode-27
+    timeout-minutes: 45
+    # The "app-store" environment holds the signing secrets and can require a
+    # manual approval before this job starts.
+    environment: app-store
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      DEVELOPMENT_TEAM: ${{ vars.DEVELOPMENT_TEAM }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
+
+      - name: Check release configuration
+        run: |
+          missing=0
+          for name in DEVELOPMENT_TEAM ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set on the app-store environment. See CONTRIBUTING.md, \"One-time setup\"."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Write App Store Connect API key
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey.p8"
+
+      - name: Archive
+        run: |
+          xcodebuild archive \
+            -project Kira.xcodeproj -scheme Kira -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Kira.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            -quiet \
+            DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+
+      - name: Export and upload to App Store Connect
+        run: |
+          cp Config/ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add :teamID string $DEVELOPMENT_TEAM" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Kira.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Keep debug symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kira-${{ env.VERSION }}-${{ github.run_number }}-dSYMs
+          path: ${{ runner.temp }}/Kira.xcarchive/dSYMs
+          retention-days: 90
+
+      - name: Remove API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
+
+  github-release:
+    name: Publish GitHub release
+    needs: [verify, testflight]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create release from the changelog
+        run: |
+          scripts/release-notes.sh "$VERSION" > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "Kira $VERSION" --notes-file notes.md --verify-tag
