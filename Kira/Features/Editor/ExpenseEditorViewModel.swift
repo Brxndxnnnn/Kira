@@ -1,0 +1,67 @@
+import Foundation
+import SwiftData
+
+/// State for the add/edit sheet. Creates a new manual expense, or updates an existing one.
+@Observable
+final class ExpenseEditorViewModel {
+    var entry: AmountEntry
+    var merchant: String
+    var category: Category?
+    var card: Card?
+    var date: Date
+    var note: String
+
+    let editing: Expense?
+    let currencyCode: String
+
+    init(editing: Expense? = nil) {
+        self.editing = editing
+        self.entry = editing.map { AmountEntry(amount: $0.amount) } ?? AmountEntry()
+        self.merchant = editing?.merchant ?? ""
+        self.category = editing?.category
+        self.card = editing?.card
+        self.date = editing?.date ?? .now
+        self.note = editing?.note ?? ""
+        self.currencyCode = editing?.currencyCode ?? Money.homeCurrency
+    }
+
+    var isEditing: Bool { editing != nil }
+    var canSave: Bool { entry.value > 0 }
+
+    @discardableResult
+    func save(in context: ModelContext) -> Expense? {
+        guard canSave else { return nil }
+        let trimmedMerchant = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let expense: Expense
+        if let editing {
+            expense = editing
+            expense.amount = entry.value
+            expense.merchant = trimmedMerchant
+            expense.category = category
+            expense.card = card
+            expense.date = date
+            expense.note = trimmedNote
+            // Saving an edit means the user has looked at it.
+            expense.status = .confirmed
+        } else {
+            expense = Expense(
+                amount: entry.value,
+                currencyCode: currencyCode,
+                // A cash expense often has no merchant worth typing; fall back to the category.
+                merchant: trimmedMerchant.isEmpty ? (category?.name ?? "Expense") : trimmedMerchant,
+                category: category,
+                card: card,
+                date: date,
+                source: .manual,
+                status: .confirmed,
+                note: trimmedNote
+            )
+            context.insert(expense)
+        }
+        if let card, (card.lastUsedAt ?? .distantPast) < date { card.lastUsedAt = date }
+        ExpenseEditor.save(context)
+        return expense
+    }
+}

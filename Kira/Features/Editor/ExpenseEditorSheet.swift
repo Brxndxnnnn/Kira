@@ -1,0 +1,207 @@
+import SwiftData
+import SwiftUI
+
+/// Fast entry sheet: big amount, keypad, and just enough detail.
+/// With `editing` set it edits that expense instead of creating one.
+struct ExpenseEditorSheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @Query(sort: \Category.sortOrder) private var categories: [Category]
+    @Query(sort: \Card.name) private var cards: [Card]
+
+    @State private var model: ExpenseEditorViewModel
+    @State private var rejectedKeyCount = 0
+    @State private var savedCount = 0
+    @FocusState private var focusedField: Field?
+
+    private enum Field { case merchant, note }
+
+    init(editing: Expense? = nil) {
+        _model = State(initialValue: ExpenseEditorViewModel(editing: editing))
+    }
+
+    var body: some View {
+        @Bindable var model = model
+
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: Theme.Spacing.l) {
+                        amountDisplay
+                        categoryStrip
+                        detailsCard
+                    }
+                    .padding(.top, Theme.Spacing.s)
+                    .padding(.bottom, Theme.Spacing.l)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .scrollBounceBehavior(.basedOnSize)
+
+                if focusedField == nil {
+                    VStack(spacing: Theme.Spacing.m) {
+                        AmountKeypad(entry: $model.entry) { rejectedKeyCount += 1 }
+                        Button(model.isEditing ? "Save Changes" : "Add Expense", action: save)
+                            .buttonStyle(KiraProminentButtonStyle())
+                            .disabled(!model.canSave)
+                    }
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.m)
+                    .padding(.bottom, Theme.Spacing.s)
+                    .background(.bar)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .background(Color.kiraBackground)
+            .kiraAnimation(value: focusedField)
+            .navigationTitle(model.isEditing ? "Edit Expense" : "New Expense")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if focusedField != nil {
+                        Button("Done") { focusedField = nil }
+                    }
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
+        .sensoryFeedback(.error, trigger: rejectedKeyCount)
+        .sensoryFeedback(.success, trigger: savedCount)
+    }
+
+    private var amountDisplay: some View {
+        Text(model.entry.display(currency: model.currencyCode))
+            .font(.heroAmount(size: 60))
+            .monospacedDigit()
+            .minimumScaleFactor(0.4)
+            .lineLimit(1)
+            .foregroundStyle(model.entry.isEmpty ? .secondary : .primary)
+            .contentTransition(.numericText())
+            .kiraAnimation(Theme.Motion.snappy, value: model.entry)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Theme.Spacing.xl)
+            .padding(.vertical, Theme.Spacing.xs)
+            .modifier(ShakeEffect(shakes: reduceMotion ? 0 : CGFloat(rejectedKeyCount)))
+            .animation(reduceMotion ? nil : .linear(duration: 0.3), value: rejectedKeyCount)
+            .accessibilityLabel("Amount")
+            .accessibilityValue(Money.format(model.entry.value, currency: model.currencyCode))
+    }
+
+    private var detailsCard: some View {
+        @Bindable var model = model
+        return KiraCard(padding: 0) {
+            VStack(spacing: 0) {
+                fieldRow(symbol: "storefront.fill") {
+                    TextField("Merchant (optional)", text: $model.merchant)
+                        .focused($focusedField, equals: .merchant)
+                        .textInputAutocapitalization(.words)
+                        .submitLabel(.done)
+                        .onSubmit { focusedField = nil }
+                }
+                Divider().padding(.leading, 52)
+                fieldRow(symbol: "calendar") {
+                    DatePicker("Date", selection: $model.date, in: ...Date.now)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel("Date")
+                }
+                if !cards.isEmpty {
+                    Divider().padding(.leading, 52)
+                    fieldRow(symbol: "creditcard.fill") {
+                        Picker("Paid with", selection: $model.card) {
+                            Text("Cash or other").tag(Card?.none)
+                            ForEach(cards) { card in
+                                Text(card.displayName).tag(Card?.some(card))
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, -12)
+                        .accessibilityLabel("Paid with")
+                    }
+                }
+                Divider().padding(.leading, 52)
+                fieldRow(symbol: "note.text") {
+                    TextField("Note (optional)", text: $model.note, axis: .vertical)
+                        .focused($focusedField, equals: .note)
+                        .lineLimit(1...3)
+                }
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+    }
+
+    private func fieldRow<Content: View>(symbol: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Image(systemName: symbol)
+                .font(.subheadline)
+                .foregroundStyle(.tint)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            content()
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, 10)
+        .frame(minHeight: 50)
+    }
+
+    private var categoryStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.s) {
+                ForEach(categories) { category in
+                    let isSelected = model.category?.persistentModelID == category.persistentModelID
+                    Button {
+                        withAnimation(Theme.Motion.resolve(Theme.Motion.snappy, reduceMotion: reduceMotion)) {
+                            model.category = isSelected ? nil : category
+                        }
+                    } label: {
+                        Chip(title: category.name, symbol: category.symbol, color: category.color, isSelected: isSelected)
+                    }
+                    .buttonStyle(PressableStyle())
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+        }
+        .sensoryFeedback(.selection, trigger: model.category?.persistentModelID)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Category")
+    }
+
+    private func save() {
+        guard model.save(in: context) != nil else { return }
+        savedCount += 1
+        dismiss()
+    }
+}
+
+/// Horizontal shake used when the keypad rejects a key.
+private struct ShakeEffect: GeometryEffect {
+    var shakes: CGFloat
+
+    var animatableData: CGFloat {
+        get { shakes }
+        set { shakes = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 8 * sin(shakes * .pi * 4), y: 0))
+    }
+}
+
+#if DEBUG
+#Preview("New") {
+    Color.kiraBackground
+        .sheet(isPresented: .constant(true)) { ExpenseEditorSheet() }
+        .modelContainer(SampleData.previewContainer)
+}
+
+#Preview("Edit") {
+    Color.kiraBackground
+        .sheet(isPresented: .constant(true)) { ExpenseEditorSheet(editing: SampleData.anyExpense) }
+        .modelContainer(SampleData.previewContainer)
+}
+#endif
