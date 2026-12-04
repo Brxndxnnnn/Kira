@@ -59,13 +59,6 @@ struct TransactionsView: View {
                 ExpenseEditor.setCategory(category, for: expense, in: context)
             }
         }
-        .onChange(of: router.wantsNeedsReviewFilter, initial: true) { _, wanted in
-            guard wanted else { return }
-            model.clearFilters()
-            model.searchText = ""
-            model.needsReviewOnly = true
-            router.wantsNeedsReviewFilter = false
-        }
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
     }
 

@@ -3,14 +3,25 @@ import UserNotifications
 
 /// User preferences shared between the app and its intents (and, later, extensions).
 nonisolated enum AppSettings {
-    private static let notificationsKey = "confirmationNotificationsEnabled"
+    enum Key {
+        static let notifications = "confirmationNotificationsEnabled"
+        static let onboardingCompleted = "hasCompletedOnboarding"
+        static let setupGuideStep = "setupGuideStep"
+        static let verifyStartedAt = "verifyStartedAt"
+    }
 
     static var defaults: UserDefaults { UserDefaults(suiteName: KiraStore.appGroupID) ?? .standard }
 
     /// Whether a local notification confirms each captured payment. On by default.
     static var confirmationNotificationsEnabled: Bool {
-        get { defaults.object(forKey: notificationsKey) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: notificationsKey) }
+        get { defaults.object(forKey: Key.notifications) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.notifications) }
+    }
+
+    /// True once the welcome screens have been finished or skipped.
+    static var hasCompletedOnboarding: Bool {
+        get { defaults.bool(forKey: Key.onboardingCompleted) }
+        set { defaults.set(newValue, forKey: Key.onboardingCompleted) }
     }
 }
 

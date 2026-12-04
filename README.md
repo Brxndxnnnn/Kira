@@ -2,7 +2,7 @@
 
 A native iOS expense tracker for Singapore that logs Apple Pay payments automatically through the Shortcuts "Transaction" automation. Everything stays on the device: no accounts, no analytics, no network calls, no third-party dependencies.
 
-**Status:** milestones 1 and 2 of 4 are built: the app shell and screens, and the capture pipeline with its two App Intents. Capture has been exercised in the Simulator through a debug hook only; the real Wallet trigger needs an iPhone (see [DEVICE_TESTS.md](DEVICE_TESTS.md)). The in-app setup guide arrives in milestone 3. See [Milestones](#milestones).
+**Status:** milestones 1 to 3 of 4 are built: the app shell and screens, the capture pipeline with its two App Intents, and onboarding, the setup guide, Verify setup, capture status and Review. Capture has been exercised in the Simulator through a debug hook only; the real Wallet trigger and the Shortcuts screens the guide describes need an iPhone (see [DEVICE_TESTS.md](DEVICE_TESTS.md)). See [Milestones](#milestones).
 
 ## Requirements
 
@@ -32,6 +32,10 @@ Debug builds accept these, which is how screens are inspected from the command l
 | `-tab transactions` / `-tab settings` | Open on that tab |
 | `-addExpense` | Open the manual-add sheet |
 | `-openFirst` | With `-tab transactions`, push the newest expense's detail |
+| `-showOnboarding` / `-skipOnboarding` | Force or suppress the welcome screens (demo-data launches skip them by default) |
+| `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (0–8; 8 is Verify) |
+| `-showReview` | Open the Review queue |
+| `-captureDelay N` | Wait N seconds before the simulated capture below, to watch the UI react |
 | `-captureMerchant "…" -captureAmount "…" -captureCard "…"` | Run one capture through the same path as the Wallet automation (the Simulator cannot fire the real trigger). Uses whichever store the launch is using, so without `-sampleData` it writes to the real one |
 
 Example:
@@ -59,6 +63,9 @@ Kira/
     Home/         HomeSummary (pure derivation), HomeView, CategoryBreakdownCard
     Transactions/ TransactionsViewModel (search, filters, day grouping), list, detail, category picker
     Editor/       AmountEntry (keypad state), ExpenseEditorViewModel, sheet, keypad
+    Onboarding/   OnboardingView (welcome pages, then the guide)
+    Setup/        SetupStep (the guide's content), SetupGuideView, MockShortcutsScreen, VerifySetupView
+    Review/       ReviewView (queue of needs-review captures)
     Settings/     SettingsView
 KiraTests/        Swift Testing unit tests
 Config/           Entitlements
@@ -90,7 +97,11 @@ The store is a single SwiftData file in the App Group container (`KiraStore.stor
 
 ### Setting up the automation
 
-Kira cannot create the automation itself. In the Shortcuts app: **Automation → New Automation → Transaction** (named "Wallet" on newer iOS versions) → choose your cards → **Run Immediately** → add the action **Log Apple Pay Transaction** (Kira) → set its Merchant, Amount and Card fields to the **Shortcut Input**'s Merchant, Amount and Card. Milestone 3 adds an in-app guide for this.
+Kira cannot create the automation itself. In the Shortcuts app: **Automation → New Automation → Transaction** (named "Wallet" on newer iOS versions) → choose your cards → **Run Immediately** → add the action **Log Apple Pay Transaction** (Kira) → set its Merchant, Amount and Card fields to the **Shortcut Input**'s Merchant, Amount and Card.
+
+The in-app setup guide (`Features/Setup`) walks through this one instruction per page, with drawn illustrations of each Shortcuts screen and an Open Shortcuts button. Its content lives in `SetupStep`; the guide remembers the current step so the user can go back and forth to Shortcuts. The last step, Verify, records when it was first reached and waits for an Apple Pay capture created after that moment, then celebrates it.
+
+**Capture status** ("Last captured 2h ago" / "Not set up yet") is derived from the newest Apple Pay expense (`CaptureStatus`). Kira has no way to see whether the automation exists in Shortcuts, so a received payment is the only evidence.
 
 ### What is and is not known about the trigger
 
@@ -134,7 +145,7 @@ Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsRevie
 
 1. **Done** — Design system, data model, sample data, tab shell, Home, Transactions, manual add.
 2. **Done** — `LogWalletTransaction` and `AddExpense` intents, amount parsing, merchant clean-up, categorisation, duplicate guard.
-3. Onboarding, setup guide, Verify setup, capture status, Review.
+3. **Done** — Onboarding, setup guide, Verify setup, capture status, Review.
 4. Settings, CSV export, polish pass.
 
 Anything that can only be checked on a physical iPhone is tracked in [DEVICE_TESTS.md](DEVICE_TESTS.md).

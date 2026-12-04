@@ -99,12 +99,12 @@ enum SampleData {
         context.insert(Expense(
             amount: 0, merchant: "Hawker Chan", rawMerchant: "HAWKER CHAN 0123",
             card: cards[1], date: now.addingTimeInterval(-5_400), source: .applePay,
-            status: .needsReview, rawInput: "merchant=HAWKER CHAN 0123; amount=; card=OCBC 365 Credit Card"
+            status: .needsReview, rawInput: #"merchant="HAWKER CHAN 0123" | amount="" | card="OCBC 365 Credit Card""#
         ))
         context.insert(Expense(
             amount: Decimal(string: "42.80")!, merchant: "", rawMerchant: nil,
             card: cards[2], date: now.addingTimeInterval(-86_400), source: .applePay,
-            status: .needsReview, rawInput: "merchant=; amount=S$42.80; card=Trust Link Card"
+            status: .needsReview, rawInput: #"merchant=" " | amount="S$42.80" | card="Trust Link Card""#
         ))
 
         try context.save()

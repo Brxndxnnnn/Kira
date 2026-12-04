@@ -27,10 +27,13 @@ struct HomeView: View {
 
         ScrollView {
             VStack(spacing: Theme.Spacing.xl) {
-                MonthHero(summary: summary)
+                VStack(spacing: Theme.Spacing.l) {
+                    MonthHero(summary: summary)
+                    HomeCaptureStatus()
+                }
 
                 if !needingReview.isEmpty {
-                    ReviewBanner(count: needingReview.count) { router.showNeedsReview() }
+                    ReviewBanner(count: needingReview.count) { router.isReviewing = true }
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
@@ -38,7 +41,7 @@ struct HomeView: View {
                     EmptyStateView(
                         symbol: "sparkles",
                         title: "A fresh month",
-                        message: "Nothing spent yet this month. Payments you make with Apple Pay will appear here, or you can add one yourself.",
+                        message: "Nothing spent yet this month. Apple Pay payments appear here once capture is set up, or you can add one yourself.",
                         actionTitle: "Add Expense"
                     ) { router.isAddingExpense = true }
                     .padding(.top, Theme.Spacing.l)
@@ -218,7 +221,7 @@ private struct ReviewBanner: View {
             .background(.orange.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .buttonStyle(PressableStyle())
-        .accessibilityHint("Shows the payments that need review")
+        .accessibilityHint("Opens the review queue")
     }
 }
 

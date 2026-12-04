@@ -53,7 +53,7 @@ Verified without a device: 104 unit tests (amount parsing, merchant clean-up, ca
 ### Set up
 
 1. Install Kira on your iPhone and open it once.
-2. Settings tab → turn **Confirm Each Payment** off and on again, and allow notifications when asked. (Onboarding will ask for this in milestone 3.)
+2. Follow the in-app setup guide (see Milestone 3 below), which includes allowing notifications. The manual steps are listed here for reference.
 3. Shortcuts app → Automation → New Automation → **Transaction** (may be labelled **Wallet**) → select your cards → **Run Immediately** → Next → New Blank Automation → add action **Log Apple Pay Transaction** (search "Kira").
 4. Tap each field of the action and choose **Shortcut Input**, then tap the inserted variable and pick the matching property: Merchant, Amount, Card (the card property may be called "Card or Pass").
 
@@ -106,3 +106,43 @@ Questions each row answers:
 - [ ] The **Add Expense** action in the Shortcuts app accepts an amount, merchant and optional category, and the category picker lists Kira's categories.
 - [ ] Leaving the category empty auto-categorises a known merchant (try "Grab").
 - [ ] It works with Kira closed and does not open the app.
+
+## Milestone 3 — onboarding, setup guide, Verify, Review
+
+Verified in the Simulator: 118 unit tests; screenshots of the first onboarding page, guide steps 1, 5, 7 and Verify (waiting and captured), Review in light and dark, the Home setup card and the Settings capture section. Verify was exercised by simulating a capture three seconds after the screen appeared. Not exercised: tapping through any of it, the notification permission step, and Open Shortcuts.
+
+### The guide against the real Shortcuts app
+
+The guide's wording and drawings come from public descriptions of the Shortcuts screens, not from a device. Walk through it with Shortcuts open and note every mismatch (label, order, a missing or extra screen), with your iOS version: ________
+
+- [ ] Step 1: **Open Shortcuts** opens the Shortcuts app; the Automation tab is where the guide says.
+- [ ] Step 2: the + (or "New Automation") is where the guide says.
+- [ ] Step 3: the trigger is called **Transaction** (or **Wallet**) and is findable by search.
+- [ ] Step 4: card selection and categories look as described.
+- [ ] Step 5: **Run Immediately** and "Run After Confirmation" are the actual labels; note whether "Notify When Run" exists.
+- [ ] Step 6: "New Blank Automation" exists; searching "Kira" finds **Log Apple Pay Transaction**.
+- [ ] Step 7: the tap sequence for choosing Shortcut Input → Merchant / Amount / Card matches. Note the real name of the card property.
+- [ ] Step 8: **Allow Notifications** shows the system prompt once; the page then shows "Confirmations are on".
+- [ ] Leaving for Shortcuts and coming back returns to the same step, including after force-quitting Kira.
+
+### Verify setup
+
+- [ ] On the Verify step, make a real Apple Pay payment with Kira in the background: on return, "It works" appears with the payment and confetti, and you feel a success haptic.
+- [ ] The same, with Kira force-quit while you pay.
+- [ ] If the payment arrives with details missing, the success page says so and points at the three fields.
+- [ ] "I'll Check Later" closes the guide; Home then shows "Last captured …" once a payment has arrived.
+
+### Onboarding and status
+
+- [ ] A fresh install opens on the welcome pages; Skip goes straight to the app and they never reappear.
+- [ ] "Set Up Apple Pay Capture" on the last page continues into the guide.
+- [ ] Before any capture, Home shows the "Set up Apple Pay capture" card and Settings shows "Not set up yet". After one, both show "Last captured …" and the time advances.
+
+### Review
+
+- [ ] The Home banner and Settings → Review open the queue.
+- [ ] **Confirm** shows a tick, the card slides away, with a success haptic.
+- [ ] **Fix** / **Add Amount** opens the editor; saving removes the card from the queue.
+- [ ] Delete removes the card with a haptic.
+- [ ] After the last card, "All caught up" appears.
+- [ ] VoiceOver reads each card's merchant, amount, issue and raw input, and the three actions.

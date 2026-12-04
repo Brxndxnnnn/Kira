@@ -193,7 +193,9 @@ struct KiraProminentButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(.white)
+            // The accent is deep in light mode and pale in dark mode; the page
+            // background colour (white / black) contrasts with it in both.
+            .foregroundStyle(isEnabled ? Color(.systemBackground) : .white)
             .padding(.vertical, 14)
             .padding(.horizontal, Theme.Spacing.xl)
             .frame(maxWidth: fullWidth ? .infinity : nil)

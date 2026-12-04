@@ -1,8 +1,11 @@
+import SwiftData
 import SwiftUI
 
-/// Settings. Milestone 1 ships the shell and the privacy summary; management
-/// screens (categories, rules, cards, export, erase) arrive in milestone 4.
+/// Settings. Capture status, setup and review are here; management screens
+/// (categories, rules, cards, export, erase) arrive in milestone 4.
 struct SettingsView: View {
+    @Environment(AppRouter.self) private var router
+    @Query(filter: #Predicate<Expense> { $0.statusRaw == "needsReview" }) private var needingReview: [Expense]
     @State private var notificationsEnabled = AppSettings.confirmationNotificationsEnabled
     @State private var notificationsDenied = false
 
@@ -26,9 +29,38 @@ struct SettingsView: View {
             }
 
             Section {
+                CaptureStatusReader { status, now in
+                    LabeledContent {
+                        Text(status.text(now: now))
+                            .foregroundStyle(status.isSetUp ? .green : .secondary)
+                    } label: {
+                        Label("Status", systemImage: status.isSetUp ? "checkmark.circle.fill" : "circle.dashed")
+                    }
+                }
+                Button {
+                    router.isShowingSetup = true
+                } label: {
+                    Label("Setup Guide", systemImage: "list.number")
+                }
+                Button {
+                    router.isReviewing = true
+                } label: {
+                    LabeledContent {
+                        if !needingReview.isEmpty {
+                            Text("\(needingReview.count)")
+                                .font(.footnote.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(.orange, in: .capsule)
+                        }
+                    } label: {
+                        Label("Review", systemImage: "exclamationmark.bubble.fill")
+                    }
+                }
                 Toggle("Confirm Each Payment", systemImage: "bell.badge.fill", isOn: $notificationsEnabled)
             } header: {
-                Text("Capture")
+                Text("Apple Pay Capture")
             } footer: {
                 Text(notificationsDenied
                     ? "Notifications are turned off for Kira in the Settings app, so confirmations can't be shown."
@@ -61,5 +93,7 @@ struct SettingsView: View {
 #if DEBUG
 #Preview {
     NavigationStack { SettingsView() }
+        .environment(AppRouter())
+        .modelContainer(SampleData.previewContainer)
 }
 #endif

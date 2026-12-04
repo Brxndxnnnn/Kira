@@ -11,17 +11,13 @@ enum AppTab: Hashable {
 @Observable
 final class AppRouter {
     var tab: AppTab = .home
-    /// Set when another screen asks Transactions to show only entries needing review.
-    var wantsNeedsReviewFilter = false
     var isAddingExpense = false
+    var isReviewing = false
+    var isShowingSetup = false
+    var isShowingOnboarding = false
     /// Navigation stacks, owned here so other screens can deep-link into them.
     var homePath: [Expense] = []
     var transactionsPath: [Expense] = []
-
-    func showNeedsReview() {
-        wantsNeedsReviewFilter = true
-        tab = .transactions
-    }
 }
 
 struct RootView: View {
@@ -46,14 +42,42 @@ struct RootView: View {
         .sheet(isPresented: $router.isAddingExpense) {
             ExpenseEditorSheet()
         }
-        .onAppear(perform: applyDebugLaunchOptions)
+        .sheet(isPresented: $router.isReviewing) {
+            ReviewView()
+        }
+        .fullScreenCover(isPresented: $router.isShowingSetup) {
+            SetupGuideView { router.isShowingSetup = false }
+        }
+        .fullScreenCover(isPresented: $router.isShowingOnboarding) {
+            OnboardingView {
+                AppSettings.hasCompletedOnboarding = true
+                router.isShowingOnboarding = false
+            }
+        }
+        .onAppear {
+            router.isShowingOnboarding = shouldShowOnboarding
+            applyDebugLaunchOptions()
+        }
     }
 
-    /// `-tab transactions|settings` and `-addExpense` open a specific screen at
-    /// launch, so screens can be inspected from the command line. Debug only.
+    private var shouldShowOnboarding: Bool {
+        #if DEBUG
+        // Demo-data launches go straight to the app unless onboarding is asked for.
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-showOnboarding") { return true }
+        if arguments.contains("-sampleData") || arguments.contains("-emptyData") || arguments.contains("-skipOnboarding") { return false }
+        #endif
+        return !AppSettings.hasCompletedOnboarding
+    }
+
+    /// `-tab transactions|settings`, `-addExpense`, `-showReview` and `-showSetup` open a
+    /// specific screen at launch, so screens can be inspected from the command line. Debug only.
     private func applyDebugLaunchOptions() {
         #if DEBUG
         let defaults = UserDefaults.standard
+        let launchArguments = ProcessInfo.processInfo.arguments
+        if launchArguments.contains("-showReview") { router.isReviewing = true }
+        if launchArguments.contains("-showSetup") { router.isShowingSetup = true }
         switch defaults.string(forKey: "tab") {
         case "transactions": router.tab = .transactions
         case "settings": router.tab = .settings
@@ -70,6 +94,8 @@ struct RootView: View {
                 card: defaults.string(forKey: "captureCard")
             )
             Task {
+                // `-captureDelay N` waits N seconds first, to watch the UI react to an arriving capture.
+                try? await Task.sleep(for: .seconds(defaults.double(forKey: "captureDelay")))
                 let dialog = await CaptureCoordinator.handle(capture, in: modelContext)
                 print("Simulated capture: \(dialog)")
             }
