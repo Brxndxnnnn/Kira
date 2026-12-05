@@ -13,6 +13,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 ### Fixed
 
 - The "payment logged" confirmation now appears as a banner at the top of the screen instead of going silently to Notification Center.
+- Apple Pay payments are logged again when the phone is locked. Since the Live Activity was added, the Wallet automation could stop before reaching Kira, so the payment was never logged and no notification appeared.
 - Kira no longer crashes after you add an expense in a category that isn't on the "By Category" chart yet. The expense was always saved.
 
 ## [1.0.0]

@@ -10,9 +10,13 @@ import Foundation
 /// the system stop to ask a question (which would hang a background run), and
 /// the pipeline turns anything it cannot read into a `needsReview` entry.
 ///
-/// `LiveActivityIntent` lets the action start Kira's payment Live Activity while
-/// the app is in the background.
-struct LogWalletTransaction: LiveActivityIntent {
+/// Deliberately a plain `AppIntent`, not a `LiveActivityIntent`. As a Live
+/// Activity intent, Shortcuts first asks the system for a Live Activity session
+/// and, when an automation fires on a locked phone and that is refused, gives up
+/// without ever calling Kira: the payment is silently lost. The Live Activity is
+/// a nice extra; `PaymentActivity.show` tries it after the payment is saved and
+/// skips it if the system says no.
+struct LogWalletTransaction: AppIntent {
     static let title: LocalizedStringResource = "Log Apple Pay Transaction"
 
     static let description = IntentDescription(
