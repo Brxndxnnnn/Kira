@@ -108,7 +108,7 @@ struct VerifySetupView: View {
                     .font(.largeTitle.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
                 Text(expense.needsReview
-                    ? "Kira received the payment, but some details were missing. Check that Merchant, Amount and Card are each filled in from the Shortcut Input in your automation."
+                    ? "Kira received the payment, but some details were missing. Check that Merchant, Amount and Card in your automation are each filled in from the Wallet trigger's Transaction (Merchant, Amount and Card or Pass)."
                     : "Your first payment was logged automatically. From now on, just pay.")
                     .font(.body)
                     .foregroundStyle(.secondary)

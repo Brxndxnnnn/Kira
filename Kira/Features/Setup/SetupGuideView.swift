@@ -18,7 +18,7 @@ struct SetupGuideView: View {
 
     private enum NotificationChoice { case undecided, allowed, denied }
 
-    private var step: SetupStep { SetupStep(rawValue: storedStep) ?? .openShortcuts }
+    private var step: SetupStep { SetupStep(rawValue: storedStep) ?? .newShortcut }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -115,8 +115,14 @@ struct SetupGuideView: View {
         } else {
             ScrollView {
                 VStack(spacing: Theme.Spacing.xl) {
-                    MockShortcutsScreen(step: step)
-                        .padding(.top, Theme.Spacing.l)
+                    Group {
+                        if step == .notifications {
+                            NotificationPreview()
+                        } else {
+                            SetupScreenshots(shots: step.screenshots)
+                        }
+                    }
+                    .padding(.top, Theme.Spacing.l)
 
                     VStack(spacing: Theme.Spacing.m) {
                         if step.isCritical {

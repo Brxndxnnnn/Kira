@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 
 /// The action a Shortcuts "Transaction" automation runs after each Apple Pay
-/// payment, with the Shortcut Input's Merchant, Amount and Card passed in.
+/// payment, with the trigger's Transaction Merchant, Amount and Card or Pass passed in.
 ///
 /// Apple does not document what those values look like, and developers report
 /// that they sometimes arrive empty. So every parameter is optional text:
@@ -20,7 +20,7 @@ struct LogWalletTransaction: AppIntent {
     static let title: LocalizedStringResource = "Log Apple Pay Transaction"
 
     static let description = IntentDescription(
-        "Logs an Apple Pay payment in Kira. Add it to a Wallet Transaction automation and pass the Shortcut Input's Merchant, Amount and Card.",
+        "Logs an Apple Pay payment in Kira. Add it to a Wallet automation and fill in Merchant, Amount and Card from the trigger's Transaction.",
         categoryName: "Capture"
     )
 
@@ -30,13 +30,13 @@ struct LogWalletTransaction: AppIntent {
     /// Payments happen with the phone locked, so this must not require unlocking.
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
-    @Parameter(title: "Merchant", description: "Shortcut Input → Merchant")
+    @Parameter(title: "Merchant", description: "Transaction → Merchant")
     var merchant: String?
 
-    @Parameter(title: "Amount", description: "Shortcut Input → Amount")
+    @Parameter(title: "Amount", description: "Transaction → Amount")
     var amount: String?
 
-    @Parameter(title: "Card", description: "Shortcut Input → Card or Pass")
+    @Parameter(title: "Card", description: "Transaction → Card or Pass")
     var card: String?
 
     static var parameterSummary: some ParameterSummary {
