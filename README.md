@@ -172,7 +172,7 @@ Three folders sit beside the app:
 
 Neither extension opens the data store. The app writes a small `SpendingSnapshot` to the App Group's preferences after every capture and whenever it moves to the background (`SpendingSnapshotWriter`), then asks WidgetKit to reload; the widget only reads it and resets itself on the 1st of the month. Payment details reach the Live Activity through ActivityKit and reach the notification card through the notification's `userInfo`.
 
-`LogWalletTransaction` conforms to `LiveActivityIntent` so it may start the Live Activity from the background. The activity is live for about 20 seconds (Dynamic Island), then stays on the Lock Screen for 10 minutes (`PaymentActivity`).
+`LogWalletTransaction` is a plain `AppIntent`, not a `LiveActivityIntent`: as a Live Activity intent, a Wallet automation on a locked phone could fail before calling Kira at all. Kira saves the payment first, then tries the Live Activity and skips it if the system refuses. The activity is live for about 20 seconds (Dynamic Island), then stays on the Lock Screen for 10 minutes (`PaymentActivity`).
 
 The widget needs the App Group, so it shows "Open Kira to start" in builds signed without that entitlement.
 
