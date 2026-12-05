@@ -1,0 +1,21 @@
+# Changelog
+
+User-visible changes to Kira. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [1.0.0]
+
+First version. Not yet released.
+
+### Added
+
+- Automatic logging of Apple Pay payments through a Shortcuts Wallet automation, including when Kira is closed.
+- Amount parsing for Singapore dollars and foreign currencies; payments Kira can't fully read are kept for review rather than dropped.
+- Merchant name clean-up, automatic categories, and rules learned from your corrections.
+- Home: this month's total, comparison with last month, spending by category and by card.
+- Transactions: search, filters, and manual add and edit.
+- Review queue for payments that need attention.
+- Setup guide with a live check that the first payment arrives.
+- Settings: categories, merchant rules, cards, confirmation notifications, CSV export and erase all data.
+- "Add Expense" action for Siri and Shortcuts.
