@@ -70,6 +70,10 @@ struct CategoryBreakdownCard: View {
         }
         .chartLegend(.hidden)
         .chartAngleSelection(value: $touchedValue)
+        // Charts traps (NaN angle) when it animates a sector being added or removed,
+        // e.g. the first expense in a new category. Redraw those changes without
+        // animation; amount changes to existing sectors still animate.
+        .transaction(value: slices.map(\.id)) { $0.animation = nil }
         .chartBackground { _ in centerLabel }
     }
 
