@@ -4,6 +4,10 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Fixed
+
+- The "payment logged" confirmation now appears as a banner at the top of the screen instead of going silently to Notification Center.
+
 ## [1.0.0]
 
 First version. Not yet released.

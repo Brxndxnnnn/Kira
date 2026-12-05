@@ -74,7 +74,9 @@ nonisolated enum CaptureNotifier {
         content.title = message.title
         content.body = message.body
         content.sound = nil // Apple Pay already made its own sound
-        content.interruptionLevel = .passive
+        // .active shows a banner at the top of the screen. (.passive only files the
+        // notification in Notification Center, with no banner.)
+        content.interruptionLevel = .active
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 

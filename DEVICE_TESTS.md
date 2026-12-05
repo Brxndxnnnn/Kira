@@ -186,3 +186,9 @@ Verified in the Simulator: 141 unit tests (CSV format and escaping, export file 
 - [ ] VoiceOver: swipe through Home, a day of Transactions, a Review card, the Categories list and the colour and icon pickers; everything has a sensible spoken label.
 - [ ] Dark mode: every screen, including the editors and export sheet.
 - [ ] Haptics feel light and appropriate: saving, deleting, selecting a colour or icon, erasing.
+
+## Confirmation banner
+
+- [ ] After an Apple Pay payment with the phone unlocked, Kira's confirmation appears as a banner at the top of the screen (merchant as the title; amount, category and card below).
+- [ ] With the phone locked, the same confirmation appears on the Lock Screen.
+- [ ] With "Show When Run" switched off on the Log Apple Pay Transaction action, Shortcuts shows no notification of its own, and Kira's banner still appears.
