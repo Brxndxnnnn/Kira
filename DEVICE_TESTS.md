@@ -54,13 +54,13 @@ Verified without a device: 104 unit tests (amount parsing, merchant clean-up, ca
 
 1. Install Kira on your iPhone and open it once.
 2. Follow the in-app setup guide (see Milestone 3 below), which includes allowing notifications. The manual steps are listed here for reference.
-3. Shortcuts app → Automation → New Automation → **Transaction** (may be labelled **Wallet**) → select your cards → **Run Immediately** → Next → New Blank Automation → add action **Log Apple Pay Transaction** (search "Kira").
-4. Tap each field of the action and choose **Shortcut Input**, then tap the inserted variable and pick the matching property: Merchant, Amount, Card (the card property may be called "Card or Pass").
+3. Shortcuts app → All Shortcuts → **+** → **Edit** → **Automation** → under Apps, **Wallet** ("When Any Card is tapped"). Tap the arrow after "tapped": **Automation** on, **Notify** off.
+4. Swipe up the actions panel → **Kira** → **Log Apple Pay Transaction**. For each field (Amount, Merchant, Card): tap it → **Select Variable** → **Transaction** → tap the inserted Transaction → choose **Amount**, **Merchant** or **Card or Pass**. Then open the action's options and turn off **Show When Run**, and tap back to save.
 
 Things to note during set-up:
 
 - [ ] The action appears when you search for "Kira" or "Log Apple Pay".
-- [ ] Each of the three fields accepts the Shortcut Input property. Write down the exact property names offered: ________
+- [ ] Each of the three fields accepts the matching Transaction property. Write down the exact property names offered: ________
 - [ ] Whether Shortcuts shows a permission prompt the first time it runs ("Allow … to run actions from Kira?"), and whether **Always Allow** sticks for later payments. A developer report says it may not persist in some configurations.
 
 ### What the trigger passes
@@ -113,16 +113,14 @@ Verified in the Simulator: 118 unit tests; screenshots of the first onboarding p
 
 ### The guide against the real Shortcuts app
 
-The guide's wording and drawings come from public descriptions of the Shortcuts screens, not from a device. Walk through it with Shortcuts open and note every mismatch (label, order, a missing or extra screen), with your iOS version: ________
+The guide's screenshots were captured from Shortcuts in the iOS 27.2 Simulator. Walk through it on the phone with Shortcuts open and note every mismatch (label, order, a missing or extra screen), with your iOS version: ________
 
-- [ ] Step 1: **Open Shortcuts** opens the Shortcuts app; the Automation tab is where the guide says.
-- [ ] Step 2: the + (or "New Automation") is where the guide says.
-- [ ] Step 3: the trigger is called **Transaction** (or **Wallet**) and is findable by search.
-- [ ] Step 4: card selection and categories look as described.
-- [ ] Step 5: **Run Immediately** and "Run After Confirmation" are the actual labels; note whether "Notify When Run" exists.
-- [ ] Step 6: "New Blank Automation" exists; searching "Kira" finds **Log Apple Pay Transaction**.
-- [ ] Step 7: the tap sequence for choosing Shortcut Input → Merchant / Amount / Card matches. Note the real name of the card property.
-- [ ] Step 8: **Allow Notifications** shows the system prompt once; the page then shows "Confirmations are on".
+- [ ] Steps 1–4: **+**, **Edit**, the **Automation** button and the **Wallet** trigger look and sit where the screenshots show.
+- [ ] Step 5: the trigger's options show **Automation** (on) and **Notify** (off).
+- [ ] Steps 6–7: Kira is in the app list and **Log Apple Pay Transaction** is under Capture.
+- [ ] Step 8: on the phone, **Select Variable** appears just above the keyboard; the Transaction properties are Amount, Merchant and **Card or Pass**.
+- [ ] Step 9: **Show When Run** is in the action's options, and turning it off stops Shortcuts' own banner after a payment.
+- [ ] Step 10: **Allow Notifications** shows the system prompt once; the page then shows "Confirmations are on".
 - [ ] Leaving for Shortcuts and coming back returns to the same step, including after force-quitting Kira.
 
 ### Verify setup

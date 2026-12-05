@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UIKit
 import Testing
 @testable import Kira
 
@@ -115,15 +116,30 @@ struct SetupStepTests {
     @Test func stepsAreContiguousAndEndWithVerify() {
         #expect(SetupStep.allCases.map(\.rawValue) == Array(0..<SetupStep.allCases.count))
         #expect(SetupStep.allCases.last == .verify)
-        #expect(SetupStep.openShortcuts.previous == nil)
+        #expect(SetupStep.newShortcut.previous == nil)
         #expect(SetupStep.verify.next == nil)
-        #expect(SetupStep.openShortcuts.next == .newAutomation)
+        #expect(SetupStep.newShortcut.next == .tapEdit)
     }
 
-    @Test func runImmediatelyIsTheEmphasisedStep() {
-        #expect(SetupStep.allCases.filter(\.isCritical) == [.runImmediately])
-        #expect(SetupStep.runImmediately.title.contains("Run Immediately"))
-        #expect(SetupStep.runImmediately.rawValue < SetupStep.addAction.rawValue)
+    @Test func keepingAutomationOnIsTheEmphasisedStep() {
+        #expect(SetupStep.allCases.filter(\.isCritical) == [.runAutomatically])
+        #expect(SetupStep.runAutomatically.title.contains("Automation"))
+        #expect(SetupStep.runAutomatically.rawValue < SetupStep.addAction.rawValue)
+    }
+
+    @Test func everyShortcutsStepHasAScreenshotWithTheTapInView() {
+        for step in SetupStep.allCases {
+            #expect(step.screenshots.isEmpty == !step.happensInShortcuts, "\(step)")
+            for shot in step.screenshots {
+                let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+                #expect(whole.contains(shot.crop), "\(shot.asset) crop leaves the image")
+                #expect(shot.crop.contains(shot.highlight), "\(shot.asset) highlight is cropped out")
+                #expect(UIImage(named: shot.asset) != nil, "\(shot.asset) is missing from the asset catalog")
+            }
+            if step.screenshots.count > 1 {
+                #expect(step.screenshots.allSatisfy { $0.caption != nil }, "\(step) needs a caption per picture")
+            }
+        }
     }
 
     @Test func everyStepHasAnInstruction() {
@@ -135,15 +151,19 @@ struct SetupStepTests {
     }
 
     @Test func shortcutsStepsOfferTheShortcutsButton() {
-        #expect(SetupStep.allCases.filter(\.happensInShortcuts).last == .mapFields)
+        #expect(SetupStep.allCases.filter(\.happensInShortcuts).last == .hideShortcutsBanner)
         #expect(SetupStep.notifications.happensInShortcuts == false)
         #expect(SetupStep.shortcutsURL.scheme == "shortcuts")
     }
 
     @Test func guideNamesTheIntentAndItsThreeFields() {
-        #expect(SetupStep.addAction.detail.contains("Log Apple Pay Transaction"))
+        // Everything a step shows: its title, its text and its picture captions.
+        func shownText(_ step: SetupStep) -> String {
+            ([step.title, step.detail] + step.screenshots.compactMap(\.caption)).joined(separator: " ")
+        }
+        #expect(shownText(.addAction).contains("Log Apple Pay Transaction"))
         for field in ["Merchant", "Amount", "Card"] {
-            #expect(SetupStep.mapFields.detail.contains(field))
+            #expect(shownText(.mapFields).contains(field))
         }
     }
 }

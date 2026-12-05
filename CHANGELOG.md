@@ -10,6 +10,10 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 - Live Activity for each captured payment: Kira's own card in the Dynamic Island and on the Lock Screen. Can be switched off in Settings.
 - Kira's own card when a "payment logged" notification is expanded.
 
+### Changed
+
+- The setup guide follows the Shortcuts app in iOS 27 and shows real screenshots of each screen, with the control to tap outlined. Filling in the action's three fields is shown one tap at a time.
+
 ### Fixed
 
 - The "payment logged" confirmation now appears as a banner at the top of the screen instead of going silently to Notification Center.

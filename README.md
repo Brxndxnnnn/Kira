@@ -69,7 +69,7 @@ Kira/
     Transactions/ TransactionsViewModel (search, filters, day grouping), list, detail, category picker
     Editor/       AmountEntry (keypad state), ExpenseEditorViewModel, sheet, keypad
     Onboarding/   OnboardingView (welcome pages, then the guide)
-    Setup/        SetupStep (the guide's content), SetupGuideView, MockShortcutsScreen, VerifySetupView
+    Setup/        SetupStep (the guide's steps and screenshots), SetupGuideView, SetupScreenshots, VerifySetupView
     Review/       ReviewView (queue of needs-review captures)
     Settings/     SettingsView, CategoriesView, MerchantRulesView, CardsView,
                   ExportSheet, SwatchPickers (colour and icon pickers)
@@ -118,7 +118,7 @@ The store is a single SwiftData file in the App Group container (`KiraStore.stor
 
 ### Setting up the automation
 
-Kira cannot create the automation itself. In the Shortcuts app: **Automation → New Automation → Transaction** (named "Wallet" on newer iOS versions) → choose your cards → **Run Immediately** → add the action **Log Apple Pay Transaction** (Kira) → set its Merchant, Amount and Card fields to the **Shortcut Input**'s Merchant, Amount and Card.
+Kira cannot create the automation itself; the in-app setup guide walks through it with screenshots. In short, in the Shortcuts app on iOS 27: **+ → Edit → Automation → Wallet** ("When Any Card is tapped", with Automation on) → add the action **Log Apple Pay Transaction** (Kira) → fill its Amount, Merchant and Card fields from the trigger's **Transaction** (Amount, Merchant, Card or Pass) → turn off **Show When Run**.
 
 The in-app setup guide (`Features/Setup`) walks through this one instruction per page, with drawn illustrations of each Shortcuts screen and an Open Shortcuts button. Its content lives in `SetupStep`; the guide remembers the current step so the user can go back and forth to Shortcuts. The last step, Verify, records when it was first reached and waits for an Apple Pay capture created after that moment, then celebrates it.
 

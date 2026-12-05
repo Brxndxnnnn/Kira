@@ -39,6 +39,14 @@ It runs on the `xcode-27` runner with Xcode 27.2 selected. When you move to a ne
 
 CI cannot test the Wallet automation, notifications or anything else that needs a device. Those stay manual: see `DEVICE_TESTS.md`.
 
+### Setup guide screenshots
+
+The setup guide shows real screenshots of the Shortcuts app, kept in `Kira/Assets.xcassets/Setup`. Refresh them when a new iOS version changes the Shortcuts screens, or when Kira's app icon changes (it appears in several of them):
+
+1. On an iPhone Simulator in light appearance, set the clean status bar and walk through the guide's steps in Shortcuts, saving a screenshot of each screen. `scripts/prepare-setup-screenshots.sh` lists the commands and the file names it expects.
+2. Run `scripts/prepare-setup-screenshots.sh <folder>`. It resizes the screenshots and writes them into the asset catalog.
+3. Open the guide in the Simulator and check every highlight still sits on the right control. If a screen's layout changed, adjust that screenshot's `crop` and `highlight` in `SetupStep.swift`.
+
 ## Versions
 
 - **Version** (`MARKETING_VERSION`, e.g. `1.2.0`) follows semantic versioning: patch for fixes, minor for new features, major for a redesign or a data change users will notice. It lives in the Xcode project and is changed by pull request.
