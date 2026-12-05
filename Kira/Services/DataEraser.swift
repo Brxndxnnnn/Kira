@@ -22,6 +22,7 @@ enum DataEraser {
         journal.clear()
         CSVExporter.removeExportedFiles()
         AppSettings.reset(in: defaults)
+        SpendingSnapshotStore.clear(in: defaults)
     }
 
     /// Removes Kira's notifications, which show merchants and amounts.

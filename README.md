@@ -162,6 +162,20 @@ To add a source such as bank notifications:
 
 Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsReview` fallback, the journal and the notification are shared, and nothing in the UI needs to change: lists, totals and the detail screen read `source` generically. If the new source can report the same payment as the Wallet automation, extend `findDuplicate` to compare across sources (today it only compares within one source).
 
+## Widget, Live Activity and notification card
+
+Three folders sit beside the app:
+
+- `KiraShared/` is compiled into the app and both extensions: money formatting, the `SpendingSnapshot` the widget reads, the `PaymentSummary` a confirmation shows, and the shared `PaymentCardView`.
+- `KiraWidgets/` is the WidgetKit extension: the "This Month" widget (small, medium, Lock Screen) and the payment Live Activity.
+- `KiraNotificationContent/` draws Kira's card when a "payment logged" notification is expanded.
+
+Neither extension opens the data store. The app writes a small `SpendingSnapshot` to the App Group's preferences after every capture and whenever it moves to the background (`SpendingSnapshotWriter`), then asks WidgetKit to reload; the widget only reads it and resets itself on the 1st of the month. Payment details reach the Live Activity through ActivityKit and reach the notification card through the notification's `userInfo`.
+
+`LogWalletTransaction` conforms to `LiveActivityIntent` so it may start the Live Activity from the background. The activity is live for about 20 seconds (Dynamic Island), then stays on the Lock Screen for 10 minutes (`PaymentActivity`).
+
+The widget needs the App Group, so it shows "Open Kira to start" in builds signed without that entitlement.
+
 ## Development workflow
 
 `main` is always releasable and is changed only through pull requests. Every pull request is built and tested by CI (`scripts/ci.sh`, the same script you run locally). A release is a version tag on `main`, which uploads the build to TestFlight. Branch naming, the pull request checklist, versioning, releasing and hotfixes are described in [CONTRIBUTING.md](CONTRIBUTING.md); user-visible changes are recorded in [CHANGELOG.md](CHANGELOG.md).

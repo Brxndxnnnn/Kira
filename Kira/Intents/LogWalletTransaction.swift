@@ -9,7 +9,10 @@ import Foundation
 /// Shortcuts converts whatever it has to a string, a missing value never makes
 /// the system stop to ask a question (which would hang a background run), and
 /// the pipeline turns anything it cannot read into a `needsReview` entry.
-struct LogWalletTransaction: AppIntent {
+///
+/// `LiveActivityIntent` lets the action start Kira's payment Live Activity while
+/// the app is in the background.
+struct LogWalletTransaction: LiveActivityIntent {
     static let title: LocalizedStringResource = "Log Apple Pay Transaction"
 
     static let description = IntentDescription(

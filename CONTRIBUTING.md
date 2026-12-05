@@ -118,7 +118,7 @@ Create the API key in App Store Connect → Users and Access → Integrations �
 
 ### Before the first upload can succeed
 
-- The bundle identifier and App Group must be registered to your paid team. The project currently uses the placeholders `app.kira.Kira` and `group.app.kira.Kira`; choose final ones first, because they can't be changed after release.
+- The bundle identifiers and App Group must be registered to your paid team. The project currently uses the placeholders `app.kira.Kira` (plus `.Widgets` and `.NotificationContent` for the two extensions) and `group.app.kira.Kira`; choose final ones first, because they can't be changed after release.
 - An app record with that bundle identifier must exist in App Store Connect.
 - The app needs an icon. `Assets.xcassets/AppIcon` is empty, and App Store Connect rejects builds without one.
 - The app needs a privacy manifest (`PrivacyInfo.xcprivacy`) declaring its use of `UserDefaults`.

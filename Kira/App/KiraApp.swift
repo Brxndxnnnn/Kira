@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct KiraApp: App {
     private let container: ModelContainer
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         #if DEBUG
@@ -29,5 +30,17 @@ struct KiraApp: App {
             RootView()
         }
         .modelContainer(container)
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active:
+                Task { await PaymentActivity.settle() }
+                SpendingSnapshotWriter.refresh(from: container.mainContext)
+            case .background:
+                // Pick up anything added or edited in the app for the widget.
+                SpendingSnapshotWriter.refresh(from: container.mainContext)
+            default:
+                break
+            }
+        }
     }
 }

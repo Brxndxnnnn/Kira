@@ -74,21 +74,6 @@ extension Color {
     static let kiraSurface = Color(.secondarySystemGroupedBackground)
     /// Subtle fills: tracks, chips, keypad keys.
     static let kiraFill = Color(.tertiarySystemFill)
-
-    nonisolated init(hex: String) {
-        let cleaned = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# ").union(.whitespacesAndNewlines))
-        var value: UInt64 = 0
-        guard cleaned.count == 6, Scanner(string: cleaned).scanHexInt64(&value) else {
-            self = .gray
-            return
-        }
-        self.init(
-            .sRGB,
-            red: Double((value >> 16) & 0xFF) / 255,
-            green: Double((value >> 8) & 0xFF) / 255,
-            blue: Double(value & 0xFF) / 255
-        )
-    }
 }
 
 extension Font {

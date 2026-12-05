@@ -8,15 +8,23 @@ nonisolated enum AppSettings {
         static let onboardingCompleted = "hasCompletedOnboarding"
         static let setupGuideStep = "setupGuideStep"
         static let verifyStartedAt = "verifyStartedAt"
-        static let all = [notifications, onboardingCompleted, setupGuideStep, verifyStartedAt]
+        static let liveActivity = "paymentLiveActivityEnabled"
+        static let all = [notifications, liveActivity, onboardingCompleted, setupGuideStep, verifyStartedAt]
     }
 
-    static var defaults: UserDefaults { UserDefaults(suiteName: KiraStore.appGroupID) ?? .standard }
+    static var defaults: UserDefaults { KiraShared.defaults }
 
     /// Whether a local notification confirms each captured payment. On by default.
     static var confirmationNotificationsEnabled: Bool {
         get { defaults.object(forKey: Key.notifications) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.notifications) }
+    }
+
+    /// Whether a Live Activity shows each captured payment on the Lock Screen
+    /// and in the Dynamic Island. On by default.
+    static var liveActivityEnabled: Bool {
+        get { defaults.object(forKey: Key.liveActivity) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.liveActivity) }
     }
 
     /// Puts every preference back to its default.
@@ -65,7 +73,7 @@ nonisolated enum CaptureNotifier {
     /// Posts the confirmation if the user wants them and has granted permission.
     /// Never prompts: an intent running in the background cannot show the permission alert.
     @MainActor
-    static func postIfEnabled(for result: CaptureResult) async {
+    static func postIfEnabled(for result: CaptureResult, summary: PaymentSummary? = nil) async {
         guard AppSettings.confirmationNotificationsEnabled, let message = message(for: result) else { return }
         let center = UNUserNotificationCenter.current()
         guard await isAuthorized(center) else { return }
@@ -74,7 +82,17 @@ nonisolated enum CaptureNotifier {
         content.title = message.title
         content.body = message.body
         content.sound = nil // Apple Pay already made its own sound
-        content.interruptionLevel = .passive
+        // .active shows a banner at the top of the screen. (.passive only files the
+        // notification in Notification Center, with no banner.)
+        content.interruptionLevel = .active
+        if let summary {
+            // Routes the expanded notification to Kira's own view (KiraNotificationContent).
+            content.categoryIdentifier = PaymentSummary.notificationCategory
+            content.userInfo = summary.userInfo
+            center.setNotificationCategories([
+                UNNotificationCategory(identifier: PaymentSummary.notificationCategory, actions: [], intentIdentifiers: []),
+            ])
+        }
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
