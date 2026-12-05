@@ -3,7 +3,8 @@ import OSLog
 import SwiftData
 
 /// Entry point used by App Intents: run the pipeline against the shared store,
-/// confirm with a notification, and hand back the dialog text. It never throws:
+/// update the widget, confirm with a notification and a Live Activity, and hand
+/// back the dialog text. It never throws:
 /// if the store is unavailable the capture goes to the journal instead.
 enum CaptureCoordinator {
     private nonisolated static let log = Logger(subsystem: "app.kira.Kira", category: "capture")
@@ -25,11 +26,16 @@ enum CaptureCoordinator {
         _ capture: RawCapture,
         in context: ModelContext,
         journal: CaptureJournal = .shared,
-        notify: Bool = true
+        notify: Bool = true // also covers the widget refresh and the Live Activity
     ) async -> String {
         do {
             let result = try CapturePipeline().ingest(capture, in: context)
-            if notify { await CaptureNotifier.postIfEnabled(for: result) }
+            if notify {
+                let snapshot = SpendingSnapshotWriter.refresh(from: context)
+                let summary = PaymentSummary(result: result, snapshot: snapshot)
+                await CaptureNotifier.postIfEnabled(for: result, summary: summary)
+                if result.outcome != .duplicate { await PaymentActivity.show(summary) }
+            }
             return result.dialog
         } catch {
             log.error("Capture could not be saved: \(error.localizedDescription, privacy: .public)")

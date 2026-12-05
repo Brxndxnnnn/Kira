@@ -4,6 +4,12 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- Home Screen widget ("This Month") in small and medium sizes, plus Lock Screen versions, showing spending so far this month.
+- Live Activity for each captured payment: Kira's own card in the Dynamic Island and on the Lock Screen. Can be switched off in Settings.
+- Kira's own card when a "payment logged" notification is expanded.
+
 ### Fixed
 
 - The "payment logged" confirmation now appears as a banner at the top of the screen instead of going silently to Notification Center.

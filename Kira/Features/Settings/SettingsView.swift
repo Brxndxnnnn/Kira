@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var eraseCount = 0
     @Query(filter: #Predicate<Expense> { $0.statusRaw == "needsReview" }) private var needingReview: [Expense]
     @State private var notificationsEnabled = AppSettings.confirmationNotificationsEnabled
+    @State private var liveActivityEnabled = AppSettings.liveActivityEnabled
     @State private var notificationsDenied = false
 
     var body: some View {
@@ -69,12 +70,17 @@ struct SettingsView: View {
                     }
                 }
                 Toggle("Confirm Each Payment", systemImage: "bell.badge.fill", isOn: $notificationsEnabled)
+                Toggle("Live Activity", systemImage: "platter.filled.top.iphone", isOn: $liveActivityEnabled)
             } header: {
                 Text("Apple Pay Capture")
             } footer: {
                 Text(notificationsDenied
                     ? "Notifications are turned off for Kira in the Settings app, so confirmations can't be shown."
-                    : "Shows a quiet notification when an Apple Pay payment is logged.")
+                    : "Shows a banner when an Apple Pay payment is logged. The Live Activity puts the payment on the Lock Screen and in the Dynamic Island for a few minutes.")
+            }
+            .onChange(of: liveActivityEnabled) { _, enabled in
+                AppSettings.liveActivityEnabled = enabled
+                if !enabled { Task { await PaymentActivity.endAll() } }
             }
             .onChange(of: notificationsEnabled) { _, enabled in
                 AppSettings.confirmationNotificationsEnabled = enabled
@@ -202,6 +208,9 @@ extension SettingsView {
             try DataEraser.eraseAll(in: context)
             DataEraser.clearNotifications()
             notificationsEnabled = AppSettings.confirmationNotificationsEnabled
+            liveActivityEnabled = AppSettings.liveActivityEnabled
+            SpendingSnapshotWriter.refresh(from: context)
+            Task { await PaymentActivity.endAll() }
             eraseCount += 1
             // Back to how a fresh install starts.
             router.tab = .home

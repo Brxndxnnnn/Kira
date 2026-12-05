@@ -5,7 +5,7 @@ import SwiftData
 /// Owns the SwiftData stack. The store lives in the App Group container so that
 /// widgets and extensions added later can open the same file.
 enum KiraStore {
-    nonisolated static let appGroupID = "group.app.kira.Kira"
+    nonisolated static let appGroupID = KiraShared.appGroupID
 
     private nonisolated static let log = Logger(subsystem: "app.kira.Kira", category: "store")
 

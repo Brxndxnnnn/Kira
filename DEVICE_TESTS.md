@@ -192,3 +192,15 @@ Verified in the Simulator: 141 unit tests (CSV format and escaping, export file 
 - [ ] After an Apple Pay payment with the phone unlocked, Kira's confirmation appears as a banner at the top of the screen (merchant as the title; amount, category and card below).
 - [ ] With the phone locked, the same confirmation appears on the Lock Screen.
 - [ ] With "Show When Run" switched off on the Log Apple Pay Transaction action, Shortcuts shows no notification of its own, and Kira's banner still appears.
+
+## Widget, Live Activity and notification card
+
+Checked in the Simulator: the Live Activity's Dynamic Island and Lock Screen card when a capture arrives with Kira in front, and the small and medium widgets with data. Still to check on a real iPhone:
+
+- [ ] After an Apple Pay payment with Kira closed, the Live Activity appears (this is the case the Simulator cannot run: started from the Shortcuts automation in the background).
+- [ ] The first time, iOS asks "Allow Live Activities from Kira?" on the Lock Screen; choose Allow.
+- [ ] The activity leaves the Dynamic Island after about 20 seconds and the Lock Screen after about 10 minutes.
+- [ ] Long-press Kira's notification banner: Kira's own card appears (icon, merchant, amount, month total).
+- [ ] The "This Month" widget updates within a few seconds of a payment, and after editing an expense and leaving the app.
+- [ ] With Settings → Live Activity off, no activity appears.
+- [ ] The widget needs a build signed with the App Group; with a Personal Team build it shows "Open Kira to start".
