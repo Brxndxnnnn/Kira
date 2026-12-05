@@ -1,3 +1,4 @@
+import AppIntents
 import Foundation
 import SwiftData
 import Testing
@@ -248,6 +249,12 @@ struct CapturePipelineTests {
         let dialog = await CaptureCoordinator.handle(wallet("TOAST BOX", "S$12.50", "DBS"), in: context, journal: journal, notify: false)
         #expect(dialog == "Logged $12.50 at Toast Box")
         #expect(journal.pending().isEmpty)
+    }
+
+    /// As a LiveActivityIntent, Shortcuts needs a Live Activity session before calling
+    /// Kira and silently drops locked-phone payments when the system refuses one.
+    @Test func applePayActionIsNotALiveActivityIntent() {
+        #expect(!(LogWalletTransaction() is any LiveActivityIntent))
     }
 
     @Test func journalRoundTripsAndDrains() throws {
