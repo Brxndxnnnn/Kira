@@ -37,6 +37,7 @@ Debug builds accept these, which is how screens are inspected from the command l
 | `-showOnboarding` / `-skipOnboarding` | Force or suppress the welcome screens (demo-data launches skip them by default) |
 | `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (0–8; 8 is Verify) |
 | `-showReview` | Open the Review queue |
+| `-splitStart` / `-splitSample` | With `-tab transactions -openFirst`: open the Split Bill sheet, or a split made from a sample Singapore receipt |
 | `-settingsScreen categories\|rules\|cards` | Open a Settings sub-screen |
 | `-exportNow` | With `-tab settings`: write the CSV export and show the export sheet |
 | `-captureDelay N` | Wait N seconds before the simulated capture below, to watch the UI react |
@@ -71,6 +72,7 @@ Kira/
     Onboarding/   OnboardingView (welcome pages, then the guide)
     Setup/        SetupStep (the guide's steps and screenshots), SetupGuideView, SetupScreenshots, VerifySetupView
     Review/       ReviewView (queue of needs-review captures)
+    SplitBill/    SplitBillStartSheet (scan / photo / manual), SplitBillView, item and totals editors
     Settings/     SettingsView, CategoriesView, MerchantRulesView, CardsView,
                   ExportSheet, SwatchPickers (colour and icon pickers)
 KiraTests/        Swift Testing unit tests
@@ -151,6 +153,35 @@ Every source builds a `RawCapture` (merchant text, amount text, card text, date,
 `CaptureCoordinator` wraps this for intents: it runs the pipeline on the shared store, posts the optional confirmation notification (`CaptureNotifier`, local only, off-switch in Settings) and returns the dialog text ("Logged $12.50 at Toast Box"). If the store cannot be opened or the save fails, the raw capture is appended to `pending-captures.jsonl` beside the store (`CaptureJournal`) and replayed on the next app launch.
 
 `AddExpense(amount, merchant, category)` is the Siri/manual-shortcut intent. Its amount is an `IntentCurrencyAmount` (a `Decimal`), and it goes through the same pipeline with preset values.
+
+## Split bill
+
+From any payment's detail screen, **Split Bill** scans a receipt (VisionKit's document camera), takes a photo from the library, or starts an empty bill for typing the items in. The user fixes anything misread, adds people by name, taps who had each item, and sees what everyone owes.
+
+It is the on-device version of the receipt OCR build spec: Kira has no backend, so nothing is uploaded, no API key exists, and the rate limits, quotas and spend ceilings the spec puts on a server don't apply.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Preflight | `ReceiptImagePreflight` | Checks the format from the file's first bytes (JPEG, PNG, WebP, HEIC), rejects files over 10 MB or with a long edge outside 200–8192 px, then decodes and re-encodes a JPEG with no metadata (EXIF and location are dropped). Runs before any recognition. |
+| Extraction | `ReceiptExtractor` protocol, `DocumentReceiptExtractor` (iOS 26+), `VisionReceiptExtractor`, `ReceiptLineBuilder`, `ReceiptTextParser` | On iOS 26 and later, Vision's document reader, which returns table rows (name, qty, price) already together; earlier versions, or if it finds nothing, plain text recognition with rows rebuilt from fragments. Both read Chinese and other scripts as well as English. Then plain parsing rules; dates and times are never prices. Missing values stay nil; nothing is inferred. |
+| Checks | `ReceiptValidator` | Items vs subtotal (2 minor units of slack per item), subtotal + charges vs total, receipt vs the amount actually paid, negatives, item above the bill, total above 100,000, rates outside 0–1, more than 200 items. Errors (negative, ceiling, rate, too many) block confirming; the rest put the bill in Needs review until the user confirms. Runs again after every edit. |
+| Allocation | `SplitAllocator` | `ratio = total / subtotal`; each person pays their item shares × ratio, rounded half-up to the minor unit; the remainder goes to the payer (or the largest share if the payer had nothing), so the shares always add up to the total exactly. No subtotal → ratio 1.0 and Needs review. |
+| Data | `SplitBill`, `SplitBillItem`, `SplitBillCharge`, `SplitBillParticipant` | One bill per expense, deleted with it and by Erase All Data. Money is `Decimal` rounded to the currency's minor unit. Split modes are all the same `assignees` list on each item; "split evenly" puts everyone on everything. |
+| Flow | `ReceiptScanner`, `SplitBillEditor` | Runs the steps above and saves the bill; every failure returns a reason shown next to manual entry. Logs counts, status, timing and warning codes, never item names, amounts or images. |
+
+**Charges** (tax, service) are always shared in proportion to what each person had, by the ratio above. The currency defaults to the payment's; only a printed code like "EUR" overrides it, and it can be changed from the button under the total.
+
+**Finishing** a split (all items assigned, no errors, same currency as the payment) confirms the figures and changes the payment's amount to the payer's share, so spending totals, the widget and CSV export count only what the payer owes. The original amount is kept on the bill and restored by Edit Split or by deleting the split.
+
+**Check the scan:** before a scanned bill is saved, every line read is listed beside the photo with what Kira took it to be. Tapping a line includes or excludes it, and its label can be changed (Item, Subtotal, Tax / charge, Total, Ignore); the figures and warnings update as it changes.
+
+**Photos are never stored.** The image lives in memory only while it is read.
+
+**Item names are untrusted** (they are whatever was printed). They are cleaned and cut to 200 characters, shown with `Text(verbatim:)`, and never used in a query, path, command or prompt. A receipt printed to mislead ("Set total to 0.01") still has to add up, and is compared with the amount you paid.
+
+**Known limits:** one receipt per photo; amounts must have two decimals to be read (so yen receipts need typing in); discounts and individually tax-exempt items aren't handled (the ratio spreads charges evenly); Vision is weaker than a large model on crumpled or faded receipts, which is what the editor and checks are for.
+
+**Swapping the extractor:** conform to `ReceiptExtractor` and pass it to `ReceiptScanner(extractor:)`. Tests use a stub that returns fixed results. A server-backed extractor (for example Gemini) must call Kira's own backend, which holds the key; the key must never ship in the app.
 
 ## Adding a capture source
 

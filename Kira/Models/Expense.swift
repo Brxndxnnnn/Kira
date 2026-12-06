@@ -58,6 +58,10 @@ final class Expense {
     var rawInput: String?
     var createdAt: Date
 
+    /// The receipt split for this payment, if the user made one. Deleted with it.
+    @Relationship(deleteRule: .cascade, inverse: \SplitBill.expense)
+    var splitBill: SplitBill?
+
     init(
         amount: Decimal,
         currencyCode: String = Money.homeCurrency,

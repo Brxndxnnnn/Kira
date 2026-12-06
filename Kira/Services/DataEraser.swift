@@ -12,6 +12,7 @@ enum DataEraser {
     static func eraseAll(in context: ModelContext, journal: CaptureJournal = .shared, defaults: UserDefaults = AppSettings.defaults) throws {
         // Deleted one by one rather than with a batch delete, which bypasses the
         // relationship rules between these models.
+        try context.fetch(FetchDescriptor<SplitBill>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<Expense>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<MerchantRule>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<Card>()).forEach(context.delete)

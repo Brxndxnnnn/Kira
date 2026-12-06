@@ -13,6 +13,8 @@ struct ExpenseDetailView: View {
     @State private var isConfirmingDelete = false
     @State private var confirmCount = 0
     @State private var deleteCount = 0
+    @State private var isStartingSplit = false
+    @State private var isShowingSplit = false
 
     var body: some View {
         ScrollView {
@@ -53,6 +55,8 @@ struct ExpenseDetailView: View {
                     }
                 }
 
+                splitCard
+
                 if !expense.note.isEmpty {
                     textCard(title: "Note", text: expense.note, monospaced: false)
                 }
@@ -83,6 +87,14 @@ struct ExpenseDetailView: View {
         .sheet(isPresented: $isEditing) {
             ExpenseEditorSheet(editing: expense)
         }
+        .sheet(isPresented: $isStartingSplit) {
+            SplitBillStartSheet(expense: expense) { _ in isShowingSplit = true }
+        }
+        .navigationDestination(isPresented: $isShowingSplit) {
+            if let bill = expense.splitBill {
+                SplitBillView(bill: bill)
+            }
+        }
         .sheet(isPresented: $isPickingCategory) {
             CategoryPickerSheet(selected: expense.category) { category in
                 ExpenseEditor.setCategory(category, for: expense, in: context)
@@ -97,6 +109,7 @@ struct ExpenseDetailView: View {
         } message: {
             Text("This can't be undone.")
         }
+        .onAppear(perform: applyDebugLaunchOptions)
         .sensoryFeedback(.success, trigger: confirmCount)
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
     }
@@ -116,6 +129,12 @@ struct ExpenseDetailView: View {
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .contentTransition(.numericText(value: expense.amount.doubleValue))
+
+            if let bill = expense.splitBill, bill.isFinished, let original = bill.originalPaidAmount {
+                Text("Your share of \(Money.format(original, currency: expense.currencyCode)) paid")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Theme.Spacing.l)
@@ -140,6 +159,60 @@ struct ExpenseDetailView: View {
         }
         .padding(Theme.Spacing.l)
         .background(.orange.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+    }
+
+    private var splitLabel: String {
+        guard let bill = expense.splitBill else { return "Split Bill" }
+        return bill.isFinished ? "Split Done" : "View Split"
+    }
+
+    private var splitCard: some View {
+        Button {
+            if expense.splitBill == nil { isStartingSplit = true } else { isShowingSplit = true }
+        } label: {
+            KiraCard(padding: 0) {
+                DetailRow(label: splitLabel, symbol: expense.splitBill?.isFinished == true ? "checkmark.circle.fill" : "person.2.fill") {
+                    HStack(spacing: 6) {
+                        if let bill = expense.splitBill {
+                            Text("\(bill.participants.count) \(bill.participants.count == 1 ? "person" : "people")")
+                        } else {
+                            Text("Scan a receipt")
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityHint(expense.splitBill == nil ? "Splits this payment between people" : "Shows who owes what")
+    }
+
+    /// With `-openFirst`: `-splitStart` opens the split sheet, and `-splitSample`
+    /// opens a split made from a sample Singapore receipt. Debug only.
+    private func applyDebugLaunchOptions() {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-splitStart"), expense.splitBill == nil {
+            isStartingSplit = true
+        } else if arguments.contains("-splitSample") {
+            if expense.splitBill == nil {
+                let lines = [
+                    "KOPI CORNER PTE LTD", "Laksa  6.50", "2 x Kopi  1.80  3.60", "Kaya Toast Set  4.20",
+                    "Subtotal  14.30", "Service Charge 10%  1.43", "GST 9%  1.42", "Total  S$17.15",
+                ]
+                let bill = SplitBillEditor.makeBill(for: expense, from: ReceiptTextParser.parse(lines: lines), in: context)
+                if let friend = SplitBillEditor.addParticipant(named: "Wei Ling", to: bill, in: context), let me = bill.creator {
+                    let items = bill.sortedItems
+                    SplitBillEditor.setAssignees([me], for: items[0], in: context)
+                    SplitBillEditor.setAssignees([me, friend], for: items[1], in: context)
+                }
+                SplitBillEditor.addParticipant(named: "Arjun", to: bill, in: context)
+            }
+            isShowingSplit = true
+        }
+        #endif
     }
 
     private var rowDivider: some View {

@@ -18,6 +18,19 @@ nonisolated enum Money {
         amount.formatted(.currency(code: currency).precision(.fractionLength(0)).locale(locale))
     }
 
+    /// Decimal places of the currency's minor unit: 2 for SGD, 0 for JPY, 3 for KWD.
+    static func minorUnitDigits(for currency: String) -> Int {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = currency
+        return formatter.maximumFractionDigits
+    }
+
+    /// One minor unit of the currency, e.g. 0.01 for SGD.
+    static func minorUnit(for currency: String) -> Decimal {
+        Decimal(sign: .plus, exponent: -minorUnitDigits(for: currency), significand: 1)
+    }
+
     static func symbol(for currency: String = homeCurrency) -> String {
         let formatter = NumberFormatter()
         formatter.locale = locale
