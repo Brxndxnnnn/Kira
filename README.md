@@ -35,7 +35,7 @@ Debug builds accept these, which is how screens are inspected from the command l
 | `-addExpense` | Open the manual-add sheet |
 | `-openFirst` | With `-tab transactions`, push the newest expense's detail |
 | `-showOnboarding` / `-skipOnboarding` | Force or suppress the welcome screens (demo-data launches skip them by default) |
-| `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (0–8; 8 is Verify) |
+| `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (`SetupStep` raw value: 0–2 Kira Auto Track from its link, 3–11 the Apple Pay automation by hand before iOS 27, 12 notifications, 13 Verify) |
 | `-showReview` | Open the Review queue |
 | `-settingsScreen categories\|rules\|cards` | Open a Settings sub-screen |
 | `-exportNow` | With `-tab settings`: write the CSV export and show the export sheet |
@@ -130,11 +130,15 @@ Editing a split keeps who has paid, by position. Changing the bill's amount re-d
 
 ### Setting up the automation
 
-Kira cannot create the automation itself; the in-app setup guide walks through it with screenshots. In short, in the Shortcuts app on iOS 27: **+ → Edit → Automation → Wallet** ("When Any Card is tapped", with Automation on) → add the action **Log Apple Pay Transaction** (Kira) → fill its Amount, Merchant and Card fields from the trigger's **Transaction** (Amount, Merchant, Card or Pass) → turn off **Show When Run**.
+Kira cannot create the automation itself, but on iOS 27 it doesn't have to be built by hand. **Kira Auto Track** is a ready-made shortcut shared from iCloud (`SetupStep.autoTrackURL`) with two triggers joined by "or" — **When I receive a notification from Wallet, DBS digibank, DBS PayLah! or Gmail**, and **When Any Card is tapped** — and one action, **Log Payment** (Kira), whose seven fields are already filled from the triggers: App, Title, Subtitle and Body from the Notification, Amount, Merchant and Card or Pass from the Transaction. Show When Run and Notify are off. Each run, only the trigger that fired fills its fields; `PaymentRun` decides which one that was, and a run with nothing in either is ignored.
 
-The in-app setup guide (`Features/Setup`) walks through this one instruction per page, with drawn illustrations of each Shortcuts screen and an Open Shortcuts button. Its content lives in `SetupStep`; the guide remembers the current step so the user can go back and forth to Shortcuts. The last step, Verify, records when it was first reached and waits for an Apple Pay capture created after that moment, then celebrates it.
+A shared shortcut keeps its triggers, apps and field mappings, but arrives with each trigger's **Automation** switch off (iOS 27.3 labels it **Enabled**), and apps the user doesn't have show as greyed-out placeholders. So setup is: open the link → **Add Shortcut** → touch and hold Kira Auto Track → **Edit** → **Edit** → tap the arrow on each trigger and switch Automation on → back. To change the shortcut, edit it, share it again (Copy iCloud Link) and replace the URL: a shared link is a snapshot.
 
-**Capture status** ("Last captured 2h ago" / "Not set up yet") is derived from the newest Apple Pay expense (`CaptureStatus`). Kira has no way to see whether the automation exists in Shortcuts, so a received payment is the only evidence.
+Before iOS 27 shortcuts can't hold triggers, so the guide builds the Apple Pay automation by hand instead: **+ → Edit → Automation → Wallet** ("When Any Card is tapped", with Automation on) → add **Log Apple Pay Transaction** (Kira) → fill its Amount, Merchant and Card fields from the trigger's **Transaction** → turn off **Show When Run**.
+
+The in-app setup guide (`Features/Setup`) walks through this one instruction per page, with real screenshots of each Shortcuts screen: on iOS 27 five pages (add Kira Auto Track, open it, turn on both switches, notifications, Verify), before that the hand-built Apple Pay automation. Where a step has several pictures, the next one peeks in at the edge, the strip nudges once, and Next stays locked until every picture has been seen (not under VoiceOver, which reads their captions). Its content lives in `SetupStep`; the guide remembers the current step so the user can go back and forth to Shortcuts. The last step, Verify, records when it was first reached and waits for an automatic capture (an Apple Pay tap or a payment notification) created after that moment, then celebrates it.
+
+**Capture status** ("Last captured 2h ago" / "Not set up yet") is derived from the newest automatically captured expense, anything not added by hand or through Siri (`CaptureStatus`). Kira has no way to see whether the automation exists in Shortcuts, so a received payment is the only evidence.
 
 ### What is and is not known about the trigger
 
@@ -166,9 +170,9 @@ Every source builds a `RawCapture` (merchant text, amount text, card text, date,
 
 ### Payment notifications (iOS 27)
 
-A second automation catches what the Wallet tap trigger can't. iOS 27 added a Shortcuts **Notification** trigger that runs when a chosen app posts a notification and hands over its App, Title, Subtitle, Body and Date. In Shortcuts: **+ → Edit → Automation → Notification**, choose **Wallet**, the banking apps (DBS digibank, DBS PayLah!) and the mail app, keep Automation on → add **Log Payment Notification** (Kira) → fill App, Title, Subtitle and Body from the **Notification** → turn off Show When Run. Settings → Payment Notifications lists these steps in the app.
+Kira Auto Track's notification trigger catches what the Wallet tap trigger can't. iOS 27 added a Shortcuts **Notification** trigger that runs when a chosen app posts a notification and hands over its App, Title, Subtitle, Body and Date. Settings → Payment Notifications explains what it covers and links to the shortcut.
 
-`LogPaymentNotification` passes the text to `NotificationReader`, which recognises wording seen in real notifications (samples in `NotificationCaptureTests`) and ignores everything else, so it is safe to run on every notification from those apps. Ignored notifications never open the store.
+`LogPayment` (and the older `LogPaymentNotification`, kept so hand-built shortcuts keep working) passes the text to `NotificationReader`, which recognises wording seen in real notifications (samples in `NotificationCaptureTests`) and ignores everything else, so it is safe to run on every notification from those apps. Ignored notifications never open the store.
 
 | Notification | Reading |
 | --- | --- |

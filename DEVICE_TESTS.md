@@ -115,19 +115,30 @@ Verified in the Simulator: 118 unit tests; screenshots of the first onboarding p
 
 The guide's screenshots were captured from Shortcuts in the iOS 27.2 Simulator. Walk through it on the phone with Shortcuts open and note every mismatch (label, order, a missing or extra screen), with your iOS version: ________
 
+On iOS 27 (Kira Auto Track, five steps). Delete any Kira shortcut or automation made by hand first, or taps are logged twice:
+
+- [ ] Step 1: **Add Kira Auto Track** opens the shortcut's iCloud page in Shortcuts; **Add Shortcut** adds it to All Shortcuts.
+- [ ] Step 2: touch and hold → **Edit**, then **Edit** again, opens the editor; both triggers say "Automation is turned off".
+- [ ] Step 3: each trigger's arrow shows an **Automation** (or **Enabled**) switch; with both on, a tap, a PayNow transfer and a PayLah! transfer are each logged once, and nothing empty appears in Review.
+- [ ] Settings → Payment Notifications → **Add Kira Auto Track** opens the same page.
+
+Before iOS 27 (the Apple Pay automation by hand):
+
 - [ ] Steps 1–4: **+**, **Edit**, the **Automation** button and the **Wallet** trigger look and sit where the screenshots show.
 - [ ] Step 5: the trigger's options show **Automation** (on) and **Notify** (off).
 - [ ] Steps 6–7: Kira is in the app list and **Log Apple Pay Transaction** is under Capture.
 - [ ] Step 8: on the phone, **Select Variable** appears just above the keyboard; the Transaction properties are Amount, Merchant and **Card or Pass**.
 - [ ] Step 9: **Show When Run** is in the action's options, and turning it off stops Shortcuts' own banner after a payment.
-- [ ] Step 10: **Allow Notifications** shows the system prompt once; the page then shows "Confirmations are on".
+- [ ] On a step with several pictures, Next stays greyed out with "See all N pictures to continue" until each picture has been swiped to; with VoiceOver on, Next is never locked.
+- [ ] **Allow Notifications** shows the system prompt once; the page then shows "Confirmations are on".
 - [ ] Leaving for Shortcuts and coming back returns to the same step, including after force-quitting Kira.
 
 ### Verify setup
 
 - [ ] On the Verify step, make a real Apple Pay payment with Kira in the background: on return, "It works" appears with the payment and confetti, and you feel a success haptic.
 - [ ] The same, with Kira force-quit while you pay.
-- [ ] If the payment arrives with details missing, the success page says so and points at the three fields.
+- [ ] A PayNow transfer on the Verify step also shows "It works".
+- [ ] If the payment arrives with details missing, the success page says so and that it's waiting in Review.
 - [ ] "I'll Check Later" closes the guide; Home then shows "Last captured …" once a payment has arrived.
 
 ### Onboarding and status

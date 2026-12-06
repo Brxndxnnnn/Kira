@@ -5,9 +5,11 @@ import SwiftUI
 struct NotificationPreview: View {
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.m) {
-            Image(systemName: "wave.3.right.circle.fill")
-                .font(.title)
-                .foregroundStyle(.tint)
+            // The app icon, as iOS shows on every notification from Kira.
+            Image("KiraAppIcon")
+                .resizable()
+                .frame(width: 38, height: 38)
+                .clipShape(.rect(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text("Toast Box").font(.subheadline.weight(.semibold))

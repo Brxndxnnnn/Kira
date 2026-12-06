@@ -3,11 +3,21 @@ import Foundation
 
 /// The pages of the setup guide, in order. One instruction per page.
 ///
-/// The wording and screenshots follow the Shortcuts app on iOS 27, captured in the
-/// Simulator (see scripts/prepare-setup-screenshots.sh). Apple does not document these
-/// screens, so they are re-checked on a real device after each major iOS release
-/// (see DEVICE_TESTS.md).
+/// From iOS 27 the guide adds Kira Auto Track, a ready-made shortcut, from its iCloud
+/// link: it starts on an Apple Pay tap or on a payment notification and runs Kira's
+/// Log Payment action. Shared shortcuts arrive with their triggers switched off, so
+/// the guide shows where to turn them on. Before iOS 27 shortcuts can't hold triggers,
+/// so the guide builds the Apple Pay (Wallet) automation by hand instead.
+///
+/// The wording and screenshots follow the Shortcuts app, captured in the Simulator (see
+/// scripts/prepare-setup-screenshots.sh). Apple does not document these screens, so they
+/// are re-checked on a real device after each major iOS release (see DEVICE_TESTS.md).
 nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
+    // Kira Auto Track, from its link (iOS 27 and later).
+    case addShortcut
+    case openShortcut
+    case turnOnTriggers
+    // The Apple Pay automation by hand (before iOS 27).
     case newShortcut
     case tapEdit
     case chooseAutomation
@@ -17,6 +27,7 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
     case addAction
     case mapFields
     case hideShortcutsBanner
+    // Kira's own steps, for everyone.
     case notifications
     case verify
 
@@ -24,6 +35,9 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
+        case .addShortcut: "Add Kira Auto Track"
+        case .openShortcut: "Open it to edit"
+        case .turnOnTriggers: "Turn on both Automation switches"
         case .newShortcut: "Open Shortcuts and tap +"
         case .tapEdit: "Tap Edit"
         case .chooseAutomation: "Tap Automation"
@@ -40,6 +54,12 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
 
     var detail: String {
         switch self {
+        case .addShortcut:
+            "Kira logs payments with a ready-made shortcut. Tap the button below, then Add Shortcut. It covers Apple Pay taps and notifications from Wallet, DBS and Gmail; apps you don't have are skipped."
+        case .openShortcut:
+            "Shortcuts adds it switched off. Touch and hold Kira Auto Track, tap Edit, then Edit again."
+        case .turnOnTriggers:
+            "Tap the arrow on each trigger and switch Automation on (some iPhones say Enabled). Leave Notify off, then tap back to save."
         case .newShortcut:
             "Kira logs payments through an automation in Apple's Shortcuts app. You set it up once. Open Shortcuts and tap + at the bottom of All Shortcuts."
         case .tapEdit:
@@ -61,13 +81,56 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
         case .notifications:
             "Kira can show a silent notification each time a payment is logged, so you know it worked. You can switch this off in Settings at any time."
         case .verify:
-            "Pay for anything with Apple Pay. Kira will notice the moment it's logged."
+            "Pay for anything with Apple Pay, or send a PayNow or PayLah! transfer. Kira will notice the moment it's logged."
         }
     }
 
     /// Real screenshots of the Shortcuts app for this step, in tap order. Empty for Kira's own steps.
     var screenshots: [SetupScreenshot] {
         switch self {
+        case .addShortcut:
+            [SetupScreenshot(
+                asset: "SetupLinkAdd",
+                // Just the button: the page above it is mostly empty.
+                crop: CGRect(x: 0, y: 0.790, width: 1, height: 0.210),
+                highlight: CGRect(x: 0.055, y: 0.900, width: 0.890, height: 0.065)
+            )]
+        case .openShortcut:
+            [
+                SetupScreenshot(
+                    asset: "SetupLinkEditMenu",
+                    crop: CGRect(x: 0, y: 0.245, width: 1, height: 0.480),
+                    highlight: CGRect(x: 0.080, y: 0.425, width: 0.560, height: 0.052),
+                    caption: "In All Shortcuts, touch and hold Kira Auto Track, then tap Edit."
+                ),
+                SetupScreenshot(
+                    asset: "SetupLinkEdit",
+                    crop: CGRect(x: 0, y: 0, width: 1, height: 0.320),
+                    highlight: CGRect(x: 0.775, y: 0.066, width: 0.195, height: 0.058),
+                    caption: "Tap Edit again, in the top corner."
+                ),
+            ]
+        case .turnOnTriggers:
+            [
+                SetupScreenshot(
+                    asset: "SetupLinkTriggersOff",
+                    crop: CGRect(x: 0, y: 0.130, width: 1, height: 0.490),
+                    highlight: CGRect(x: 0.840, y: 0.290, width: 0.090, height: 0.040),
+                    caption: "Both triggers say Automation is turned off. Tap the arrow at the end of the first one."
+                ),
+                SetupScreenshot(
+                    asset: "SetupLinkFirstOn",
+                    crop: CGRect(x: 0, y: 0.130, width: 1, height: 0.490),
+                    highlight: CGRect(x: 0.040, y: 0.342, width: 0.920, height: 0.050),
+                    caption: "Switch Automation on. Leave Notify off."
+                ),
+                SetupScreenshot(
+                    asset: "SetupLinkBothOn",
+                    crop: CGRect(x: 0, y: 0.470, width: 1, height: 0.350),
+                    highlight: CGRect(x: 0.040, y: 0.693, width: 0.920, height: 0.050),
+                    caption: "Tap the arrow after \"tapped\" and switch that Automation on too. Then tap back, top left, to save."
+                ),
+            ]
         case .newShortcut:
             [SetupScreenshot(
                 asset: "SetupNewShortcut",
@@ -157,15 +220,37 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
     }
 
     /// Steps carried out in the Shortcuts app, where a button to jump there is useful.
-    var happensInShortcuts: Bool { rawValue <= SetupStep.hideShortcutsBanner.rawValue }
+    var happensInShortcuts: Bool { !screenshots.isEmpty }
 
-    /// The step that most often goes wrong and gets extra emphasis.
-    var isCritical: Bool { self == .runAutomatically }
+    /// Whether this step adds Kira Auto Track from its link, rather than building by hand.
+    var usesLink: Bool { Self.linkSteps.contains(self) }
 
-    var next: SetupStep? { SetupStep(rawValue: rawValue + 1) }
-    var previous: SetupStep? { SetupStep(rawValue: rawValue - 1) }
+    /// The steps that most often go wrong and get extra emphasis.
+    var isCritical: Bool { self == .runAutomatically || self == .turnOnTriggers }
+
+    static let linkSteps: [SetupStep] = [.addShortcut, .openShortcut, .turnOnTriggers]
+    static let manualSteps: [SetupStep] = [
+        .newShortcut, .tapEdit, .chooseAutomation, .chooseWallet, .runAutomatically,
+        .findKira, .addAction, .mapFields, .hideShortcutsBanner,
+    ]
+
+    /// The pages the guide walks through, in order: Kira Auto Track from its link where
+    /// shortcuts can hold triggers (iOS 27), otherwise the Apple Pay automation by hand;
+    /// then notifications and a test payment.
+    static func sequence(linkAvailable: Bool = canAddFromLink) -> [SetupStep] {
+        (linkAvailable ? linkSteps : manualSteps) + [.notifications, .verify]
+    }
+
+    /// Whether this iPhone can add Kira Auto Track: its triggers need iOS 27.
+    static var canAddFromLink: Bool {
+        if #available(iOS 27, *) { true } else { false }
+    }
 
     static let shortcutsURL = URL(string: "shortcuts://")!
+
+    /// Kira Auto Track on iCloud. Changing the shortcut means sharing it again and
+    /// putting the new link here.
+    static let autoTrackURL = URL(string: "https://www.icloud.com/shortcuts/e1239403d8ab4cb58caeb36cf7047cf8")!
 }
 
 /// One screenshot of the Shortcuts app, with the part worth showing and the thing to tap.
