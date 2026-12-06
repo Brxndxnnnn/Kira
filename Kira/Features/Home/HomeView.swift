@@ -10,7 +10,7 @@ struct HomeView: View {
     private var needingReview: [Expense]
     @Query(filter: #Predicate<Expense> { $0.needsCategory && $0.statusRaw != "needsReview" })
     private var unsortedTransfers: [Expense]
-    @State private var isSortingTransfers = false
+    @State private var showsCaughtUp = false
 
     @Namespace private var zoom
     private let now: Date
@@ -35,14 +35,14 @@ struct HomeView: View {
                     HomeCaptureStatus()
                 }
 
-                if !needingReview.isEmpty {
-                    ReviewBanner(count: needingReview.count) { router.isReviewing = true }
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-
-                if !unsortedTransfers.isEmpty {
-                    SortTransfersBanner(count: unsortedTransfers.count) { isSortingTransfers = true }
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                if thingsToCheck > 0 {
+                    ToCheckCard(reviewCount: needingReview.count, transferCount: unsortedTransfers.count) {
+                        openThingsToCheck()
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                } else if showsCaughtUp {
+                    CaughtUpCard()
+                        .transition(.scale(scale: 0.95).combined(with: .opacity))
                 }
 
                 if summary.isEmpty {
@@ -68,8 +68,8 @@ struct HomeView: View {
             }
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.bottom, Theme.Spacing.xxl)
-            .kiraAnimation(value: needingReview.count)
-            .kiraAnimation(value: unsortedTransfers.count)
+            .kiraAnimation(value: thingsToCheck)
+            .kiraAnimation(value: showsCaughtUp)
             .kiraAnimation(value: expenses.count)
         }
         .background(Color.kiraBackground)
@@ -78,10 +78,33 @@ struct HomeView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { AddExpenseButton() }
         }
-        .sheet(isPresented: $isSortingTransfers) { SortTransfersSheet() }
+        .sensoryFeedback(.success, trigger: showsCaughtUp) { old, new in !old && new }
+        .onChange(of: thingsToCheck) { old, new in
+            guard old > 0, new == 0 else { return }
+            showsCaughtUp = true
+            Task {
+                try? await Task.sleep(for: .seconds(2.5))
+                showsCaughtUp = false
+            }
+        }
         .navigationDestination(for: Expense.self) { expense in
             ExpenseDetailView(expense: expense)
                 .navigationTransition(.zoom(sourceID: expense.persistentModelID, in: zoom))
+        }
+    }
+
+    /// Payments missing details plus transfers waiting for a category. A PayLah!
+    /// transfer missing its amount counts once: it joins the transfers when the
+    /// amount is in.
+    private var thingsToCheck: Int { needingReview.count + unsortedTransfers.count }
+
+    /// Review first, since an entry may need its amount before it can be sorted;
+    /// Review's Continue then opens the transfers.
+    private func openThingsToCheck() {
+        if needingReview.isEmpty {
+            router.isSortingTransfers = true
+        } else {
+            router.isReviewing = true
         }
     }
 
@@ -133,6 +156,13 @@ private struct MonthHero: View {
                 .lineLimit(1)
 
             ComparisonPill(summary: summary)
+
+            if case .up = summary.change, let rise = summary.biggestRise {
+                Text("Mostly \(rise.name), up \(Money.format(rise.increase))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+            }
 
             if !summary.foreignTotals.isEmpty {
                 Text("Plus " + summary.foreignTotals
@@ -191,68 +221,37 @@ private struct ComparisonPill: View {
     }
 
     private var tint: Color {
+        // Spending more isn't a mistake to be warned about: only less is coloured,
+        // as good news.
         switch summary.change {
-        case .up: .orange
         case .down: .green
-        case .same, nil: .secondary
+        case .up, .same, nil: .secondary
         }
     }
 }
 
-// MARK: - Review banner
+// MARK: - Things to check
 
-private struct ReviewBanner: View {
-    let count: Int
+/// One card for everything waiting on the user, instead of a banner each.
+private struct ToCheckCard: View {
+    let reviewCount: Int
+    let transferCount: Int
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Theme.Spacing.m) {
-                Image(systemName: "exclamationmark.bubble.fill")
-                    .font(.title2)
-                    .foregroundStyle(.orange)
-                    .symbolEffect(.bounce, value: count)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(count == 1 ? "1 payment needs review" : "\(count) payments need review")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .contentTransition(.numericText())
-                    Text("Some details couldn't be read automatically.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(Theme.Spacing.l)
-            .background(.orange.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityHint("Opens the review queue")
-    }
-}
-
-/// Transfers out that are waiting for "what was it for?".
-private struct SortTransfersBanner: View {
-    let count: Int
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Theme.Spacing.m) {
-                Image(systemName: "arrow.left.arrow.right.circle.fill")
+                Image(systemName: reviewCount > 0 ? "checklist" : "arrow.left.arrow.right.circle.fill")
                     .font(.title2)
                     .foregroundStyle(.tint)
-                    .symbolEffect(.bounce, value: count)
+                    .symbolEffect(.bounce, value: total)
+                    .frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(count == 1 ? "What was your transfer for?" : "What were your \(count) transfers for?")
+                    Text(Self.title(reviewCount: reviewCount, transferCount: transferCount))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .contentTransition(.numericText())
-                    Text("Pick a category for PayNow and PayLah! payments.")
+                    Text(Self.detail(reviewCount: reviewCount, transferCount: transferCount))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -265,7 +264,47 @@ private struct SortTransfersBanner: View {
             .background(.tint.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .buttonStyle(PressableStyle())
-        .accessibilityHint("Asks what each transfer was for")
+        .accessibilityHint("Goes through them one at a time")
+    }
+
+    private var total: Int { reviewCount + transferCount }
+
+    static func title(reviewCount: Int, transferCount: Int) -> String {
+        switch (reviewCount, transferCount) {
+        case (0, 1): "What was your transfer for?"
+        case (0, let n): "What were your \(n) transfers for?"
+        case (1, 0): "1 payment needs a detail"
+        case (let n, 0): "\(n) payments need a detail"
+        case (let r, let t): "\(r + t) things to check"
+        }
+    }
+
+    static func detail(reviewCount: Int, transferCount: Int) -> String {
+        switch (reviewCount, transferCount) {
+        case (0, _): "Pick a category for PayNow and PayLah! payments."
+        case (_, 0): "Kira couldn't read everything. It takes a tap or two."
+        case (let r, let t):
+            [r == 1 ? "1 payment missing a detail" : "\(r) payments missing a detail",
+             t == 1 ? "1 transfer to sort" : "\(t) transfers to sort"].joined(separator: ", ")
+        }
+    }
+}
+
+/// Shown for a moment after the last thing is checked.
+private struct CaughtUpCard: View {
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.title2)
+                .foregroundStyle(.green)
+                .frame(width: 32)
+            Text("All caught up")
+                .font(.subheadline.weight(.semibold))
+            Spacer(minLength: 0)
+        }
+        .padding(Theme.Spacing.l)
+        .background(.green.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -73,11 +73,22 @@ struct ReviewTests {
 
     @Test func issuesDescribeWhatIsMissing() throws {
         let context = try TestSupport.makeContext()
-        #expect(try capture("TOAST BOX", nil, in: context).reviewIssues == ["Amount missing"])
-        #expect(try capture(nil, "12.50", in: context).reviewIssues == ["Merchant missing"])
-        #expect(try capture(" ", "0.0", in: context).reviewIssues == ["Amount missing", "Merchant missing"])
-        #expect(try capture("TOAST BOX", "-5", in: context).reviewIssues == ["Negative amount"])
+        #expect(try capture("TOAST BOX", nil, in: context).reviewIssues == ["Add the amount"])
+        #expect(try capture(nil, "12.50", in: context).reviewIssues == ["Add where you paid"])
+        #expect(try capture(" ", "0.0", in: context).reviewIssues == ["Add the amount", "Add where you paid"])
+        #expect(try capture("TOAST BOX", "-5", in: context).reviewIssues == ["Check the amount"])
         #expect(try capture("TOAST BOX", "12.50", in: context).reviewIssues.isEmpty)
+    }
+
+    /// Every entry in Review says in a sentence why it's there, so the raw
+    /// capture text can stay folded away.
+    @Test func everyEntryInReviewExplainsItself() throws {
+        let context = try TestSupport.makeContext()
+        #expect(try capture("TOAST BOX", nil, in: context).reviewExplanation == "Apple Pay didn't pass on the amount. You'll find it in Wallet or your bank app.")
+        #expect(try capture(nil, "12.50", in: context).reviewExplanation == "Apple Pay didn't say where you paid. Add it, or confirm the payment as it is.")
+        #expect(try capture(nil, nil, in: context).reviewExplanation?.contains("the amount or where you paid") == true)
+        #expect(try capture("TOAST BOX", "-5", in: context).reviewExplanation?.contains("refund") == true)
+        #expect(try capture("TOAST BOX", "12.50", in: context).reviewExplanation == nil)
     }
 
     @Test func onlyEntriesWithAnAmountCanBeConfirmedAsIs() throws {

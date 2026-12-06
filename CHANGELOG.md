@@ -10,13 +10,22 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 - Money received, such as a friend paying you back by PayNow or PayLah!, is logged with a green "+" amount. It is never counted as spending.
 - A PayLah! transfer you send is logged as a reminder waiting in Review for its amount, because PayLah! only emails these and the email's notification doesn't show the amount.
 - The CSV export has a Type column: Spent or Received.
-- PayNow and PayLah! payments ask what they were for: from Kira's notification, a banner on Home that goes through them one at a time, or the payment's own screen.
+- PayNow and PayLah! payments ask what they were for: from Kira's notification, from Home (one at a time), or the payment's own screen.
+- Entries without a category show the payee's initials ("TA") or the merchant's first letter instead of a question mark.
+- Home's month comparison names the category behind a rise ("Mostly Food & Drink, up $95.93").
 - An entry without an amount shows an Add Amount button where the amount would be, and tapping an amount opens the editor.
 - Home Screen widget ("This Month") in small and medium sizes, plus Lock Screen versions, showing spending so far this month.
 - Live Activity for each captured payment: Kira's own card in the Dynamic Island and on the Lock Screen. Can be switched off in Settings.
 - Kira's own card when a "payment logged" notification is expanded.
 
 ### Changed
+
+- Home shows one "things to check" card instead of a banner each for Review and transfers. It goes through Review, then the transfers, and says "All caught up" when done.
+- Every entry in Review explains in a sentence why it's there. What the capture delivered word for word is folded under "What Kira received".
+- Review's labels all say what to do: "Add the amount", "Add where you paid", "Check the amount".
+- Spending more than last month is shown in grey instead of orange; less is still green.
+- "Private by design" moved from the top of Settings to the bottom.
+- "Uncategorised" is spelled the British way throughout, like the rest of Kira.
 
 - "By Card" on Home is now "Paid With", and Settings → Cards is "Cards & Accounts", since bank accounts and PayLah! appear there too.
 - Two equal Apple Pay payments a few seconds or a minute apart are no longer merged into one.

@@ -6,10 +6,13 @@ import SwiftUI
 struct ReviewView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppRouter.self) private var router: AppRouter?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query(filter: #Predicate<Expense> { $0.statusRaw == "needsReview" }, sort: \Expense.date, order: .reverse)
     private var pending: [Expense]
+    @Query(filter: #Predicate<Expense> { $0.needsCategory && $0.statusRaw != "needsReview" })
+    private var unsortedTransfers: [Expense]
 
     @State private var fixing: Expense?
     @State private var confirming: Set<PersistentIdentifier> = []
@@ -46,12 +49,20 @@ struct ReviewView: View {
             }
             .overlay {
                 if pending.isEmpty {
+                    // Transfers waiting for a category open next from Home, so don't
+                    // claim everything is done.
+                    let transfers = unsortedTransfers.count
                     EmptyStateView(
                         symbol: "checkmark.seal.fill",
-                        title: "All caught up",
-                        message: "Nothing needs your attention. Payments Kira can't read fully will wait for you here.",
-                        actionTitle: "Done",
-                        action: { dismiss() }
+                        title: transfers == 0 ? "All caught up" : "Payments done",
+                        message: transfers == 0
+                            ? "Nothing needs your attention. Payments Kira can't read fully will wait for you here."
+                            : transfers == 1 ? "Next, 1 transfer to sort." : "Next, \(transfers) transfers to sort.",
+                        actionTitle: transfers == 0 ? "Done" : "Continue",
+                        action: {
+                            router?.sortsTransfersAfterReview = transfers > 0
+                            dismiss()
+                        }
                     )
                     .transition(.scale(scale: 0.92).combined(with: .opacity))
                 }
@@ -115,7 +126,7 @@ private struct ReviewCard: View {
         KiraCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 HStack(alignment: .top, spacing: Theme.Spacing.m) {
-                    CategoryIcon(category: expense.category, size: 44)
+                    ExpenseIcon(expense: expense, size: 44)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(expense.displayMerchant)
                             .font(.headline)
@@ -147,18 +158,9 @@ private struct ReviewCard: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if let raw = expense.rawInput, !raw.isEmpty {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                        Text("What Kira received")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Text(raw)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Theme.Spacing.m)
-                            .background(Color.kiraFill, in: .rect(cornerRadius: Theme.Radius.icon, style: .continuous))
-                    }
+                }
+                if CaptureDetailsDisclosure.hasDetails(expense) {
+                    CaptureDetailsDisclosure(expense: expense)
                 }
 
                 HStack(spacing: Theme.Spacing.m) {

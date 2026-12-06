@@ -63,7 +63,7 @@ struct SortTransfersSheet: View {
 
     private func header(_ transfer: Expense) -> some View {
         VStack(spacing: Theme.Spacing.s) {
-            CategoryIcon(symbol: transfer.source.symbol, color: .accentColor, size: 64)
+            ExpenseIcon(expense: transfer, size: 64)
             Text("\(transfer.formattedAmount) to \(transfer.displayMerchant)")
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)

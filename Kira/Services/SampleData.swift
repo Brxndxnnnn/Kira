@@ -121,10 +121,12 @@ enum SampleData {
             amount: 15, merchant: "Lim Mei Ling", card: account, date: now.addingTimeInterval(-3_000),
             source: .payNow, kind: .received
         ))
-        context.insert(Expense(
+        let payLahTransfer = Expense(
             amount: 0, merchant: RawCapture.payLahTransferName, card: payLah, date: now.addingTimeInterval(-1_800),
             source: .payLah, status: .needsReview
-        ))
+        )
+        payLahTransfer.needsCategory = true
+        context.insert(payLahTransfer)
 
         // Rules as Kira would have learned them from category corrections.
         context.insert(MerchantRule(pattern: "don don donki", category: byName["Groceries"]))

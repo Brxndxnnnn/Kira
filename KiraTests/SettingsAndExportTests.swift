@@ -233,9 +233,9 @@ struct CategoryManagerTests {
     @Test func deletionWording() {
         #expect(CategoryManager.deletionConsequence(expenses: 0, rules: 0) == "No expenses use this category.")
         #expect(CategoryManager.deletionConsequence(expenses: 1, rules: 1)
-            == "1 expense will become Uncategorized. 1 merchant rule that points to it will be removed.")
+            == "1 expense will become Uncategorised. 1 merchant rule that points to it will be removed.")
         #expect(CategoryManager.deletionConsequence(expenses: 12, rules: 3)
-            == "12 expenses will become Uncategorized. 3 merchant rules that point to it will be removed.")
+            == "12 expenses will become Uncategorised. 3 merchant rules that point to it will be removed.")
         #expect(CardsView.deletionConsequence(payments: 2).hasPrefix("Its 2 payments are kept"))
     }
 

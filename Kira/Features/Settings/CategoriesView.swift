@@ -62,7 +62,7 @@ struct CategoriesView: View {
                 EmptyStateView(
                     symbol: "square.grid.2x2",
                     title: "No categories",
-                    message: "Without categories every expense is Uncategorized. Add one to start sorting.",
+                    message: "Without categories every expense is Uncategorised. Add one to start sorting.",
                     actionTitle: "Add Category",
                     action: { isAdding = true }
                 )
@@ -145,8 +145,8 @@ enum CategoryManager {
         var parts: [String] = []
         switch expenses {
         case 0: parts.append("No expenses use this category.")
-        case 1: parts.append("1 expense will become Uncategorized.")
-        default: parts.append("\(expenses) expenses will become Uncategorized.")
+        case 1: parts.append("1 expense will become Uncategorised.")
+        default: parts.append("\(expenses) expenses will become Uncategorised.")
         }
         switch rules {
         case 0: break

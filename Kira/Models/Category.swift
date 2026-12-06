@@ -30,7 +30,7 @@ final class Category {
 /// Presentation for "a category, or none". Expenses keep a nil category until
 /// a rule or the user assigns one, so every screen needs the same fallback.
 extension Optional where Wrapped == Category {
-    var displayName: String { self?.name ?? "Uncategorized" }
-    var displaySymbol: String { self?.symbol ?? "questionmark" }
+    var displayName: String { self?.name ?? "Uncategorised" }
+    var displaySymbol: String { self?.symbol ?? "tag" }
     var displayColor: Color { self?.color ?? Color(.systemGray) }
 }

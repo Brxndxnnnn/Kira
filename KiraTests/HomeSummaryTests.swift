@@ -91,6 +91,32 @@ struct HomeSummaryTests {
         #expect(result.lastMonthToDate == 40)
     }
 
+    /// "18% more" says nothing on its own; Home names the category behind it.
+    @Test func namesTheCategoryThatGrewMost() throws {
+        let context = try TestSupport.makeContext()
+        let food = try TestSupport.category("Food & Drink", in: context)
+        let transport = try TestSupport.category("Transport", in: context)
+        let expenses = [
+            TestSupport.addExpense("80", category: transport, date: TestSupport.date(2026, 3, 2), in: context),
+            TestSupport.addExpense("70", category: food, date: TestSupport.date(2026, 3, 3), in: context),
+            // Transport was 70 at this point last month, so it rose by only 10.
+            TestSupport.addExpense("70", category: transport, date: TestSupport.date(2026, 2, 3), in: context),
+            // After the same point last month: not part of the comparison.
+            TestSupport.addExpense("500", category: food, date: TestSupport.date(2026, 2, 25), in: context),
+        ]
+        try context.save()
+        #expect(summary(expenses).biggestRise == HomeSummary.Rise(name: "Food & Drink", increase: 70))
+    }
+
+    @Test func noRiseWhenEveryCategoryFell() throws {
+        let context = try TestSupport.makeContext()
+        let expenses = [
+            TestSupport.addExpense("10", date: TestSupport.date(2026, 3, 2), in: context),
+            TestSupport.addExpense("50", date: TestSupport.date(2026, 2, 2), in: context),
+        ]
+        #expect(summary(expenses).biggestRise == nil)
+    }
+
     @Test func groupsByCategoryLargestFirst() throws {
         let context = try TestSupport.makeContext()
         let food = try TestSupport.category("Food & Drink", in: context)
@@ -104,7 +130,7 @@ struct HomeSummaryTests {
         try context.save()
         let result = summary(expenses)
 
-        #expect(result.categories.map(\.name) == ["Transport", "Food & Drink", "Uncategorized"])
+        #expect(result.categories.map(\.name) == ["Transport", "Food & Drink", "Uncategorised"])
         #expect(result.categories.map(\.total) == [60, 30, 10])
         #expect(result.categories.map(\.count) == [1, 2, 1])
         #expect(abs(result.categories[0].fraction - 0.6) < 0.0001)
