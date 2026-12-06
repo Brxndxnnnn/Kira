@@ -161,7 +161,13 @@ struct ExpenseRow: View {
 
     @ViewBuilder
     private var reviewBadge: some View {
-        if expense.needsReview && !amountUnknown {
+        if expense.isSplit, expense.owedToYou > 0 {
+            // A split bill friends haven't all paid back yet.
+            Label("\(Money.format(expense.owedToYou, currency: expense.currencyCode)) owed", systemImage: "person.2.fill")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.tint)
+                .labelStyle(.titleAndIcon)
+        } else if expense.needsReview && !amountUnknown {
             HStack(spacing: 3) {
                 Image(systemName: "exclamationmark.circle.fill")
                 Text("Review")
@@ -195,6 +201,9 @@ struct ExpenseRow: View {
         if let card = expense.card { text += ", \(card.displayName)" }
         text += ", \(expense.date.formatted(date: .abbreviated, time: .shortened))"
         if expense.needsReview { text += ", needs review" }
+        if expense.isSplit, expense.owedToYou > 0 {
+            text += ", split, \(Money.format(expense.owedToYou, currency: expense.currencyCode)) owed to you"
+        }
         return text
     }
 }

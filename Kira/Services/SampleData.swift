@@ -128,6 +128,20 @@ enum SampleData {
         payLahTransfer.needsCategory = true
         context.insert(payLahTransfer)
 
+        // A dinner split four ways: one friend paid in cash, Mei Ling's PayNow
+        // above is waiting to be linked, and one hasn't paid.
+        let dinnerOut = Expense(
+            amount: 60, merchant: "Jumbo Seafood", rawMerchant: "JUMBO SEAFOOD SINGAPORE SG",
+            category: byName["Food & Drink"], card: cards[0], date: now.addingTimeInterval(-600), source: .applePay
+        )
+        context.insert(dinnerOut)
+        for (index, name) in ["", "Mei Ling", "Wei Jie", "Aisha"].enumerated() {
+            let share = SplitShare(name: name, amount: 15, order: index)
+            context.insert(share)
+            share.expense = dinnerOut
+            if name == "Wei Jie" { share.paidInCash = true; share.paidAt = now }
+        }
+
         // Rules as Kira would have learned them from category corrections.
         context.insert(MerchantRule(pattern: "don don donki", category: byName["Groceries"]))
         context.insert(MerchantRule(pattern: "happy paws vet", category: byName["Health"]))

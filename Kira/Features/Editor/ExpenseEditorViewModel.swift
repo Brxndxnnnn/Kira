@@ -45,6 +45,10 @@ final class ExpenseEditorViewModel {
         if let editing {
             expense = editing
             expense.amount = entry.value
+            // An even split follows the new amount; an uneven one asks to be updated.
+            if expense.isSplit, expense.splitIsEven {
+                ExpenseEditor.redivideEvenly(expense)
+            }
             expense.merchant = trimmedMerchant
             expense.category = category
             expense.card = card
