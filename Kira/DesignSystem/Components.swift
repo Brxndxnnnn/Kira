@@ -129,21 +129,13 @@ struct ExpenseRow: View {
 
     private var amountUnknown: Bool { expense.needsReview && expense.amount == 0 }
 
-    /// Money received has no category, so it gets its own green arrow.
-    @ViewBuilder
-    private var icon: some View {
-        if expense.isReceived {
-            CategoryIcon(symbol: "arrow.down.left", color: .green)
-        } else {
-            CategoryIcon(category: expense.category)
-        }
-    }
+    private var icon: some View { ExpenseIcon(expense: expense) }
 
     /// An unread amount is shown as a dash rather than a misleading "$0.00".
     /// Money received reads "+$15.00" in green.
     @ViewBuilder
     private var amountText: some View {
-        if expense.isAwaitingAmount {
+        if amountUnknown {
             // Says what to do, rather than a dash and "Review".
             HStack(spacing: 4) {
                 Image(systemName: "plus.circle.fill")
@@ -169,7 +161,7 @@ struct ExpenseRow: View {
 
     @ViewBuilder
     private var reviewBadge: some View {
-        if expense.needsReview && !expense.isAwaitingAmount {
+        if expense.needsReview && !amountUnknown {
             HStack(spacing: 3) {
                 Image(systemName: "exclamationmark.circle.fill")
                 Text("Review")
@@ -195,7 +187,7 @@ struct ExpenseRow: View {
     private var accessibilityText: String {
         var text = if expense.isReceived {
             "Received \(expense.formattedAmount) from \(expense.displayMerchant) by \(expense.source.label)"
-        } else if expense.isAwaitingAmount {
+        } else if amountUnknown {
             "\(expense.displayMerchant), amount to add"
         } else {
             "\(expense.displayMerchant), \(amountUnknown ? "amount unknown" : expense.formattedAmount), \(expense.category.displayName)"

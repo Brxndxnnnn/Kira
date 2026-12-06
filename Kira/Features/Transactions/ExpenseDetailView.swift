@@ -54,11 +54,8 @@ struct ExpenseDetailView: View {
                 if !expense.note.isEmpty {
                     textCard(title: "Note", text: expense.note, monospaced: false)
                 }
-                if let raw = expense.rawMerchant, !raw.isEmpty, raw != expense.merchant {
-                    textCard(title: "Merchant as reported", text: raw, monospaced: true)
-                }
-                if let raw = expense.rawInput, !raw.isEmpty {
-                    textCard(title: "Raw input", text: raw, monospaced: true)
+                if CaptureDetailsDisclosure.hasDetails(expense) {
+                    KiraCard { CaptureDetailsDisclosure(expense: expense) }
                 }
 
                 Button("Delete Expense", systemImage: "trash", role: .destructive) {
@@ -117,14 +114,8 @@ struct ExpenseDetailView: View {
 
     private var header: some View {
         VStack(spacing: Theme.Spacing.m) {
-            Group {
-                if expense.isReceived {
-                    CategoryIcon(symbol: "arrow.down.left", color: .green, size: 76)
-                } else {
-                    CategoryIcon(category: expense.category, size: 76)
-                }
-            }
-            .kiraAnimation(value: expense.category?.persistentModelID)
+            ExpenseIcon(expense: expense, size: 76)
+                .kiraAnimation(value: expense.category?.persistentModelID)
 
             Text(expense.displayMerchant)
                 .font(.title3.weight(.semibold))
@@ -163,11 +154,10 @@ struct ExpenseDetailView: View {
 
     private var reviewCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            Label(expense.isAwaitingAmount ? "Add the amount" : "Needs review", systemImage: "exclamationmark.circle.fill")
+            Label(expense.reviewIssues.first ?? "Needs a look", systemImage: "exclamationmark.circle.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.orange)
-            Text(expense.reviewExplanation
-                ?? "Kira couldn't read every detail of this payment. Check it, edit anything that's wrong, then confirm.")
+            Text(expense.reviewExplanation ?? "")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             // Without an amount there's nothing to confirm; the Add Amount button
@@ -212,7 +202,7 @@ struct ExpenseDetailView: View {
         Divider().padding(.leading, 52)
     }
 
-    private func textCard(title: String, text: String, monospaced: Bool) -> some View {
+    private func textCard(title: String, text: String, monospaced: Bool = false) -> some View {
         KiraCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                 Text(title)

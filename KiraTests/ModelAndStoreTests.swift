@@ -99,7 +99,7 @@ struct ModelAndStoreTests {
 
         #expect(try context.fetchCount(FetchDescriptor<Expense>()) == 1)
         #expect(expense.category == nil)
-        #expect(expense.category.displayName == "Uncategorized")
+        #expect(expense.category.displayName == "Uncategorised")
         // Rules pointing at the deleted category go with it.
         #expect(try context.fetchCount(FetchDescriptor<MerchantRule>()) == 0)
     }

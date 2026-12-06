@@ -37,6 +37,12 @@ struct HomeSummary {
         var id: String { currencyCode }
     }
 
+    /// The category that grew most against the same stretch of last month.
+    struct Rise: Equatable {
+        let name: String
+        let increase: Decimal
+    }
+
     enum Change: Equatable {
         case up(percent: Int)
         case down(percent: Int)
@@ -49,6 +55,8 @@ struct HomeSummary {
     let lastMonthToDate: Decimal
     let lastMonthTotal: Decimal
     let categories: [CategorySlice]
+    /// Why spending is up, when it is: the category that grew most.
+    let biggestRise: Rise?
     let cards: [CardSlice]
     let foreignTotals: [ForeignTotal]
     let recent: [Expense]
@@ -90,6 +98,19 @@ struct HomeSummary {
         self.lastMonthToDate = lastMonth
             .filter { $0.currencyCode == homeCurrency && $0.date <= lastMonthCutoff }
             .reduce(Decimal.zero) { $0 + $1.amount }
+
+        // Like for like: each category this month so far against the same stretch last month.
+        let lastMonthByCategory = Dictionary(
+            grouping: lastMonth.filter { $0.currencyCode == homeCurrency && $0.date <= lastMonthCutoff }
+        ) { $0.category?.persistentModelID }
+            .mapValues { $0.reduce(Decimal.zero) { $0 + $1.amount } }
+        self.biggestRise = Dictionary(grouping: home) { $0.category?.persistentModelID }
+            .compactMap { key, group -> Rise? in
+                let now = group.reduce(Decimal.zero) { $0 + $1.amount }
+                let increase = now - (lastMonthByCategory[key] ?? 0)
+                return increase > 0 ? Rise(name: group[0].category.displayName, increase: increase) : nil
+            }
+            .max { ($0.increase, $1.name) < ($1.increase, $0.name) }
 
         func fraction(_ amount: Decimal) -> Double {
             totalDouble > 0 ? amount.doubleValue / totalDouble : 0

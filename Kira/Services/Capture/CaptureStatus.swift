@@ -49,22 +49,40 @@ nonisolated enum CaptureStatus: Equatable, Sendable {
 }
 
 extension Expense {
-    /// Why this entry is waiting for review, in the user's terms.
+    /// What to do about an entry waiting for review, as short instructions that
+    /// all read the same way: "Add the amount", "Add where you paid".
     var reviewIssues: [String] {
         guard needsReview else { return [] }
-        if isAwaitingAmount { return ["Add the amount"] }
         var issues: [String] = []
-        if amount <= 0 { issues.append(amount < 0 ? "Negative amount" : "Amount missing") }
-        if merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { issues.append("Merchant missing") }
+        if amount < 0 { issues.append("Check the amount") }
+        if amount == 0 { issues.append("Add the amount") }
+        if !hasMerchant { issues.append("Add where you paid") }
         return issues.isEmpty ? ["Needs a look"] : issues
     }
 
-    /// What to tell the user about an entry waiting for review, when Kira knows more
-    /// than "something couldn't be read".
+    /// Why the entry is waiting, in a sentence, for every entry in Review. The
+    /// capture's raw text stays folded away behind "What Kira received".
     var reviewExplanation: String? {
-        guard isAwaitingAmount else { return nil }
-        return "We noticed a \(source.label) transfer, but its notification doesn't say how much. Add the amount from \(source.label)'s email or the app."
+        guard needsReview else { return nil }
+        if isAwaitingAmount {
+            return "We noticed a \(source.label) transfer, but its notification doesn't say how much. Add the amount from \(source.label)'s email or the app."
+        }
+        let from = source == .manual ? "This entry" : source.label
+        switch (amount, hasMerchant) {
+        case (..<0, _):
+            return "The amount came through below zero, which usually means a refund. Check it before saving."
+        case (0, false):
+            return "\(from) didn't pass on the amount or where you paid. You'll find both in Wallet or your bank app."
+        case (0, true):
+            return "\(from) didn't pass on the amount. You'll find it in Wallet or your bank app."
+        case (_, false):
+            return "\(from) didn't say where you paid. Add it, or confirm the payment as it is."
+        default:
+            return "Something about this payment didn't look right. Check it, then confirm."
+        }
     }
+
+    private var hasMerchant: Bool { !merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// An entry can be confirmed as-is once it has a real amount; otherwise it must be fixed first.
     var canConfirmAsIs: Bool { amount > 0 }
