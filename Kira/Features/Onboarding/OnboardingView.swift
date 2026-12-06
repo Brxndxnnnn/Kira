@@ -19,7 +19,9 @@ struct OnboardingView: View {
 
     private let pages = [
         Page(symbol: "wave.3.right", title: "Just pay",
-             message: "Kira logs every Apple Pay payment the moment you make it. No typing, no receipts."),
+             message: SetupStep.canAddFromLink
+                ? "Kira logs Apple Pay payments and PayNow and PayLah! transfers the moment you make them. No typing, no receipts."
+                : "Kira logs every Apple Pay payment the moment you make it. No typing, no receipts."),
         Page(symbol: "chart.pie.fill", title: "See where it goes",
              message: "This month's spending by category and by card, at a glance, in Singapore dollars."),
         Page(symbol: "lock.shield.fill", title: "Yours alone",
@@ -71,7 +73,7 @@ struct OnboardingView: View {
             .accessibilityLabel("Page \(page + 1) of \(pages.count)")
 
             VStack(spacing: Theme.Spacing.m) {
-                Button(page == pages.count - 1 ? "Set Up Apple Pay Capture" : "Continue") {
+                Button(page == pages.count - 1 ? "Set Up Automatic Logging" : "Continue") {
                     withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion)) {
                         if page == pages.count - 1 { showingGuide = true } else { page += 1 }
                     }
@@ -79,7 +81,9 @@ struct OnboardingView: View {
                 .buttonStyle(KiraProminentButtonStyle())
                 .contentTransition(.interpolate)
 
-                Text("Setup takes about two minutes in the Shortcuts app.")
+                Text(SetupStep.canAddFromLink
+                    ? "About a minute: add one shortcut and turn on two switches."
+                    : "Setup takes a few minutes in the Shortcuts app.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .opacity(page == pages.count - 1 ? 1 : 0)

@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Step-by-step walkthrough for creating the Shortcuts automation, ending with
-/// a live check that a real payment arrives. The current step is remembered, so
+/// Walkthrough for adding Kira Auto Track (or, before iOS 27, building the Apple Pay
+/// automation by hand), ending with a live check that a real payment arrives. The current step is remembered, so
 /// leaving for Shortcuts (or the app being closed) resumes where the user left off.
 struct SetupGuideView: View {
     /// Called when the guide is closed, finished or not.
@@ -10,15 +10,34 @@ struct SetupGuideView: View {
 
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     @AppStorage(AppSettings.Key.setupGuideStep, store: AppSettings.defaults) private var storedStep = 0
     @AppStorage(AppSettings.Key.verifyStartedAt, store: AppSettings.defaults) private var verifyStartedAt = 0.0
     @State private var movingForward = true
     @State private var notificationStatus: NotificationChoice = .undecided
+    /// Steps whose pictures have all been seen, which unlocks their Next button.
+    @State private var picturesSeen: Set<SetupStep> = []
 
     private enum NotificationChoice { case undecided, allowed, denied }
 
-    private var step: SetupStep { SetupStep(rawValue: storedStep) ?? .newShortcut }
+    private var steps: [SetupStep] { SetupStep.sequence() }
+
+    private var currentRawValue: Int { storedStep }
+
+    private var step: SetupStep {
+        SetupStep(rawValue: currentRawValue).flatMap { steps.contains($0) ? $0 : nil } ?? steps[0]
+    }
+
+    private var position: Int { steps.firstIndex(of: step) ?? 0 }
+    private var nextStep: SetupStep? { steps.indices.contains(position + 1) ? steps[position + 1] : nil }
+    private var previousStep: SetupStep? { position > 0 ? steps[position - 1] : nil }
+
+    /// A step with several pictures keeps Next locked until each has been seen. Not
+    /// with VoiceOver, which reads the pictures' captions rather than swiping.
+    private var isLocked: Bool {
+        step.screenshots.count > 1 && !picturesSeen.contains(step) && !voiceOverEnabled
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,7 +56,7 @@ struct SetupGuideView: View {
             if step != .verify { footer }
         }
         .background(Color.kiraBackground)
-        .sensoryFeedback(.selection, trigger: storedStep)
+        .sensoryFeedback(.selection, trigger: currentRawValue)
         .task {
             if await CaptureNotifier.authorizationStatus() == .authorized { notificationStatus = .allowed }
         }
@@ -49,7 +68,7 @@ struct SetupGuideView: View {
     private var header: some View {
         VStack(spacing: Theme.Spacing.m) {
             HStack {
-                Text("Step \(step.rawValue + 1) of \(SetupStep.allCases.count)")
+                Text("Step \(position + 1) of \(steps.count)")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
@@ -66,11 +85,11 @@ struct SetupGuideView: View {
                 .accessibilityLabel("Close setup guide")
             }
             ProportionBar(
-                fraction: Double(step.rawValue + 1) / Double(SetupStep.allCases.count),
+                fraction: Double(position + 1) / Double(steps.count),
                 color: .accentColor,
                 height: 5
             )
-            .kiraAnimation(value: storedStep)
+            .kiraAnimation(value: currentRawValue)
         }
         .padding(.horizontal, Theme.Spacing.xl)
         .padding(.top, Theme.Spacing.l)
@@ -78,10 +97,26 @@ struct SetupGuideView: View {
     }
 
     private var footer: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            if isLocked {
+                Text("See all \(step.screenshots.count) pictures to continue")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
+            }
+            footerButtons
+        }
+        .padding(.horizontal, Theme.Spacing.xl)
+        .padding(.vertical, Theme.Spacing.l)
+        .kiraAnimation(value: currentRawValue)
+        .kiraAnimation(value: isLocked)
+    }
+
+    private var footerButtons: some View {
         HStack(spacing: Theme.Spacing.m) {
-            if step.previous != nil {
+            if previousStep != nil {
                 Button {
-                    go(to: step.previous)
+                    go(to: previousStep)
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.headline)
@@ -92,14 +127,17 @@ struct SetupGuideView: View {
                 .accessibilityLabel("Previous step")
                 .transition(.scale.combined(with: .opacity))
             }
-            Button(step == .notifications && notificationStatus == .undecided ? "Not Now" : "Next") {
-                go(to: step.next)
+            Button(nextButtonTitle) {
+                if let nextStep { go(to: nextStep) } else { onClose() }
             }
             .buttonStyle(KiraProminentButtonStyle())
+            .disabled(isLocked)
         }
-        .padding(.horizontal, Theme.Spacing.xl)
-        .padding(.vertical, Theme.Spacing.l)
-        .kiraAnimation(value: storedStep)
+    }
+
+    private var nextButtonTitle: String {
+        if nextStep == nil { return "Done" }
+        return step == .notifications && notificationStatus == .undecided ? "Not Now" : "Next"
     }
 
     // MARK: Pages
@@ -109,7 +147,7 @@ struct SetupGuideView: View {
         if step == .verify {
             VerifySetupView(
                 startedAt: Date(timeIntervalSince1970: verifyStartedAt),
-                onBack: { go(to: step.previous) },
+                onBack: { go(to: previousStep) },
                 onFinish: finish
             )
         } else {
@@ -119,7 +157,7 @@ struct SetupGuideView: View {
                         if step == .notifications {
                             NotificationPreview()
                         } else {
-                            SetupScreenshots(shots: step.screenshots)
+                            SetupScreenshots(shots: step.screenshots) { picturesSeen.insert(step) }
                         }
                     }
                     .padding(.top, Theme.Spacing.l)
@@ -143,7 +181,19 @@ struct SetupGuideView: View {
                             .multilineTextAlignment(.center)
                     }
 
-                    if step.happensInShortcuts {
+                    if step == .addShortcut {
+                        Button {
+                            openURL(SetupStep.autoTrackURL)
+                        } label: {
+                            Label("Add Kira Auto Track", systemImage: "plus.circle.fill")
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, Theme.Spacing.xl)
+                                .padding(.vertical, 14)
+                                .background(.tint, in: .capsule)
+                        }
+                        .buttonStyle(PressableStyle())
+                    } else if step.happensInShortcuts {
                         Button {
                             openURL(SetupStep.shortcutsURL)
                         } label: {
@@ -203,7 +253,7 @@ struct SetupGuideView: View {
 
     private func go(to target: SetupStep?) {
         guard let target else { return }
-        movingForward = target.rawValue > step.rawValue
+        movingForward = (steps.firstIndex(of: target) ?? 0) > position
         // Start listening from the moment the verify step is first reached, and keep
         // that moment across relaunches so a payment made meanwhile still counts.
         if target == .verify, verifyStartedAt == 0 {

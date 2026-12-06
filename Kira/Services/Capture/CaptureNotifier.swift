@@ -6,7 +6,7 @@ nonisolated enum AppSettings {
     enum Key {
         static let notifications = "confirmationNotificationsEnabled"
         static let onboardingCompleted = "hasCompletedOnboarding"
-        static let setupGuideStep = "setupGuideStep"
+        static let setupGuideStep = "setupGuidePage"
         static let verifyStartedAt = "verifyStartedAt"
         static let liveActivity = "paymentLiveActivityEnabled"
         static let appearance = "appearance"

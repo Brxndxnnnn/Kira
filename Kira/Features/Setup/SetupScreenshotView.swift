@@ -1,11 +1,21 @@
 import SwiftUI
 
 /// The screenshots for one setup step. A single screenshot is shown as is; several
-/// become a swipeable strip, each with its caption and position ("2 of 5").
+/// become a swipeable strip, each with its caption. The next picture peeks in at the
+/// edge, the strip nudges once when it appears, and a hint under it says how many
+/// are left, so it's clear there is more to see.
 struct SetupScreenshots: View {
     let shots: [SetupScreenshot]
+    /// Called once every picture has been on screen.
+    var onSeenAll: () -> Void = {}
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var currentIndex: Int? = 0
+    @State private var seen: Set<Int> = [0]
+    @State private var nudge: CGFloat = 0
+
+    private var current: Int { currentIndex ?? 0 }
+    private var seenAll: Bool { seen.count >= shots.count }
 
     var body: some View {
         if shots.count == 1, let shot = shots.first {
@@ -13,8 +23,7 @@ struct SetupScreenshots: View {
         } else {
             VStack(spacing: Theme.Spacing.m) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    // Wider than the page margin plus shadow, so neighbours stay off screen.
-                    LazyHStack(alignment: .top, spacing: Theme.Spacing.xl * 2) {
+                    LazyHStack(alignment: .top, spacing: Theme.Spacing.s) {
                         ForEach(Array(shots.enumerated()), id: \.offset) { index, shot in
                             VStack(spacing: Theme.Spacing.m) {
                                 SetupScreenshotView(shot: shot)
@@ -30,17 +39,77 @@ struct SetupScreenshots: View {
                         }
                     }
                     .scrollTargetLayout()
+                    .offset(x: nudge)
                 }
+                // Narrower than the page, so the next picture shows at the edge.
+                .contentMargins(.horizontal, 40, for: .scrollContent)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $currentIndex)
-                // Lets each card's shadow show instead of being cut at the strip's edges.
+                // Lets each card's shadow and its neighbours show past the strip's edges.
                 .scrollClipDisabled()
+                .padding(.horizontal, -Theme.Spacing.xl)
 
-                PageDots(count: shots.count, current: currentIndex ?? 0) { index in
-                    withAnimation(Theme.Motion.snappy) { currentIndex = index }
+                pager
+            }
+            .onChange(of: currentIndex) { _, index in
+                seen.insert(index ?? 0)
+                if seenAll { onSeenAll() }
+            }
+            .task { await nudgeOnce() }
+        }
+    }
+
+    /// Arrows either side of the dots, and a line saying what's left to see.
+    private var pager: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.l) {
+                arrow("chevron.left", label: "Previous picture", to: current - 1)
+                PageDots(count: shots.count, current: current, seen: seen) { show($0) }
+                arrow("chevron.right", label: "Next picture", to: current + 1)
+            }
+            Group {
+                if seenAll {
+                    Label("You've seen all \(shots.count)", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                } else {
+                    Label("Swipe to see all \(shots.count) pictures", systemImage: "hand.draw.fill")
+                        .foregroundStyle(.tint)
                 }
             }
+            .font(.footnote.weight(.semibold))
+            .contentTransition(.opacity)
         }
+        .kiraAnimation(Theme.Motion.snappy, value: seenAll)
+    }
+
+    private func arrow(_ symbol: String, label: String, to index: Int) -> some View {
+        Button {
+            show(index)
+        } label: {
+            Image(systemName: symbol)
+                .font(.footnote.weight(.bold))
+                .frame(width: 34, height: 34)
+                .background(Color.kiraFill, in: .circle)
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(!shots.indices.contains(index))
+        .opacity(shots.indices.contains(index) ? 1 : 0.35)
+        .accessibilityLabel(label)
+    }
+
+    private func show(_ index: Int) {
+        guard shots.indices.contains(index) else { return }
+        withAnimation(Theme.Motion.resolve(Theme.Motion.snappy, reduceMotion: reduceMotion)) { currentIndex = index }
+    }
+
+    /// A small slide towards the next picture and back, as a hint that the strip moves.
+    private func nudgeOnce() async {
+        guard !reduceMotion else { return }
+        try? await Task.sleep(for: .seconds(0.8))
+        guard current == 0, !Task.isCancelled else { return }
+        withAnimation(.easeInOut(duration: 0.3)) { nudge = -48 }
+        try? await Task.sleep(for: .seconds(0.3))
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) { nudge = 0 }
     }
 }
 
@@ -104,10 +173,12 @@ private struct TapHighlight: View {
     }
 }
 
-/// Dots under a strip of screenshots; tapping one jumps to it.
+/// Dots under a strip of screenshots; tapping one jumps to it. Pictures not yet
+/// seen are paler, so it's plain how many are left.
 private struct PageDots: View {
     let count: Int
     let current: Int
+    let seen: Set<Int>
     let select: (Int) -> Void
 
     var body: some View {
@@ -117,7 +188,7 @@ private struct PageDots: View {
                     select(index)
                 } label: {
                     Capsule()
-                        .fill(index == current ? Color.accentColor : Color.secondary.opacity(0.35))
+                        .fill(fill(index))
                         .frame(width: index == current ? 18 : 7, height: 7)
                         .padding(.vertical, 8)
                 }
@@ -127,6 +198,11 @@ private struct PageDots: View {
             }
         }
         .kiraAnimation(Theme.Motion.snappy, value: current)
+    }
+
+    private func fill(_ index: Int) -> Color {
+        if index == current { return .accentColor }
+        return seen.contains(index) ? Color.accentColor.opacity(0.4) : Color.secondary.opacity(0.25)
     }
 }
 

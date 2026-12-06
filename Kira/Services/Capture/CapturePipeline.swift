@@ -26,6 +26,14 @@ nonisolated struct RawCapture: Codable, Equatable, Sendable {
     /// (a notification's title, subtitle and body).
     var rawText: String?
 
+    /// Whether a Wallet tap passed anything at all. In a shortcut with both triggers
+    /// (a notification or a card tap, iOS 27), every run does both of Kira's actions,
+    /// and the one for the trigger that didn't fire gets nothing. A real tap always
+    /// names at least the card.
+    var hasTransactionDetails: Bool {
+        [merchant, amount, card].contains { !($0 ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
     init(source: ExpenseSource, merchant: String? = nil, amount: String? = nil, card: String? = nil, date: Date = .now) {
         self.source = source.rawValue
         self.merchant = merchant

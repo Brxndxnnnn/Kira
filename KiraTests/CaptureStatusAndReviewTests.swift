@@ -45,7 +45,7 @@ struct CaptureStatusTests {
         #expect(text(secondsAgo: -500) == "Last captured just now")
     }
 
-    @Test func statusComesFromTheNewestApplePayCaptureOnly() throws {
+    @Test func statusComesFromTheNewestAutomaticCaptureOnly() throws {
         let context = try TestSupport.makeContext()
         #expect(try context.fetch(CaptureStatus.latestCaptureDescriptor).isEmpty)
 
@@ -61,6 +61,13 @@ struct CaptureStatusTests {
         let latest = try context.fetch(CaptureStatus.latestCaptureDescriptor)
         #expect(latest.count == 1)
         #expect(CaptureStatus(lastCapture: latest.first?.date).text(now: now) == "Last captured 10m ago")
+
+        // A transfer read from a notification counts too: the same shortcut sent it.
+        context.insert(Expense(amount: 3, merchant: "Friend", date: now.addingTimeInterval(-60), source: .payNow))
+        context.insert(Expense(amount: 4, merchant: "Siri", date: now, source: .siri))
+        try context.save()
+        let newest = try context.fetch(CaptureStatus.latestCaptureDescriptor)
+        #expect(newest.first?.source == .payNow)
     }
 }
 
@@ -127,15 +134,40 @@ struct SetupStepTests {
     @Test func stepsAreContiguousAndEndWithVerify() {
         #expect(SetupStep.allCases.map(\.rawValue) == Array(0..<SetupStep.allCases.count))
         #expect(SetupStep.allCases.last == .verify)
-        #expect(SetupStep.newShortcut.previous == nil)
-        #expect(SetupStep.verify.next == nil)
-        #expect(SetupStep.newShortcut.next == .tapEdit)
     }
 
-    @Test func keepingAutomationOnIsTheEmphasisedStep() {
-        #expect(SetupStep.allCases.filter(\.isCritical) == [.runAutomatically])
-        #expect(SetupStep.runAutomatically.title.contains("Automation"))
-        #expect(SetupStep.runAutomatically.rawValue < SetupStep.addAction.rawValue)
+    /// From iOS 27 the guide is the link and two switches; before that, the Wallet
+    /// automation by hand. Both end with notifications and a test payment.
+    @Test func guideAddsTheShortcutFromItsLinkWhereItCan() {
+        let link = SetupStep.sequence(linkAvailable: true)
+        #expect(link == [.addShortcut, .openShortcut, .turnOnTriggers, .notifications, .verify])
+        #expect(link.allSatisfy { !SetupStep.manualSteps.contains($0) })
+
+        let manual = SetupStep.sequence(linkAvailable: false)
+        #expect(manual.first == .newShortcut)
+        #expect(manual.suffix(2) == [.notifications, .verify])
+        #expect(manual.allSatisfy { !$0.usesLink })
+
+        // Every step is in exactly one of the two paths, or shared.
+        let shared: Set<SetupStep> = [.notifications, .verify]
+        #expect(Set(SetupStep.linkSteps).union(SetupStep.manualSteps).union(shared) == Set(SetupStep.allCases))
+    }
+
+    @Test func linkIsTheSharedKiraAutoTrackShortcut() {
+        #expect(SetupStep.autoTrackURL.host == "www.icloud.com")
+        #expect(SetupStep.autoTrackURL.path.hasPrefix("/shortcuts/"))
+        #expect(SetupStep.addShortcut.title.contains("Kira Auto Track"))
+        #expect(SetupStep.addShortcut.detail.contains("Add Shortcut"))
+    }
+
+    @Test func turningTheTriggersOnIsTheEmphasisedStep() {
+        #expect(SetupStep.allCases.filter(\.isCritical) == [.turnOnTriggers, .runAutomatically])
+        for step in SetupStep.allCases where step.isCritical {
+            #expect(step.title.contains("Automation"))
+        }
+        // Shortcuts on some iOS versions labels the switch "Enabled".
+        #expect(SetupStep.turnOnTriggers.detail.contains("Enabled"))
+        #expect(SetupStep.turnOnTriggers.screenshots.count > 1, "locked until every picture is seen")
     }
 
     @Test func everyShortcutsStepHasAScreenshotWithTheTapInView() {
@@ -162,13 +194,12 @@ struct SetupStepTests {
     }
 
     @Test func shortcutsStepsOfferTheShortcutsButton() {
-        #expect(SetupStep.allCases.filter(\.happensInShortcuts).last == .hideShortcutsBanner)
         #expect(SetupStep.notifications.happensInShortcuts == false)
+        #expect(SetupStep.verify.happensInShortcuts == false)
         #expect(SetupStep.shortcutsURL.scheme == "shortcuts")
     }
 
-    @Test func guideNamesTheIntentAndItsThreeFields() {
-        // Everything a step shows: its title, its text and its picture captions.
+    @Test func manualGuideNamesTheIntentAndItsThreeFields() {
         func shownText(_ step: SetupStep) -> String {
             ([step.title, step.detail] + step.screenshots.compactMap(\.caption)).joined(separator: " ")
         }
