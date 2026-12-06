@@ -5,6 +5,8 @@ import SwiftUI
 struct KiraApp: App {
     private let container: ModelContainer
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppSettings.Key.appearance, store: KiraShared.defaults)
+    private var appearance: AppSettings.Appearance = .system
 
     init() {
         #if DEBUG
@@ -25,9 +27,26 @@ struct KiraApp: App {
         CaptureJournal.shared.drain(into: container.mainContext)
     }
 
+    /// Sets light or dark on every window, sheets included. Done on the window
+    /// rather than with `preferredColorScheme`, which doesn't go back to
+    /// following the iPhone when System is chosen again.
+    static func apply(_ appearance: AppSettings.Appearance) {
+        let style: UIUserInterfaceStyle = switch appearance {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.windows.forEach { $0.overrideUserInterfaceStyle = style }
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
+                .onChange(of: appearance, initial: true) { _, choice in
+                    KiraApp.apply(choice)
+                }
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in

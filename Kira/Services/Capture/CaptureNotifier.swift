@@ -9,7 +9,8 @@ nonisolated enum AppSettings {
         static let setupGuideStep = "setupGuideStep"
         static let verifyStartedAt = "verifyStartedAt"
         static let liveActivity = "paymentLiveActivityEnabled"
-        static let all = [notifications, liveActivity, onboardingCompleted, setupGuideStep, verifyStartedAt]
+        static let appearance = "appearance"
+        static let all = [notifications, liveActivity, appearance, onboardingCompleted, setupGuideStep, verifyStartedAt]
     }
 
     static var defaults: UserDefaults { KiraShared.defaults }
@@ -25,6 +26,26 @@ nonisolated enum AppSettings {
     static var liveActivityEnabled: Bool {
         get { defaults.object(forKey: Key.liveActivity) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.liveActivity) }
+    }
+
+    /// Light or dark for Kira alone, or whatever the iPhone is set to.
+    enum Appearance: String, CaseIterable, Identifiable, Sendable {
+        case system, light, dark
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .system: "System"
+            case .light: "Light"
+            case .dark: "Dark"
+            }
+        }
+    }
+
+    static var appearance: Appearance {
+        get { defaults.string(forKey: Key.appearance).flatMap(Appearance.init) ?? .system }
+        set { defaults.set(newValue.rawValue, forKey: Key.appearance) }
     }
 
     /// Puts every preference back to its default.
