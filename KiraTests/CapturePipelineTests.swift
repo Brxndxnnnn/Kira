@@ -255,6 +255,7 @@ struct CapturePipelineTests {
     /// Kira and silently drops locked-phone payments when the system refuses one.
     @Test func applePayActionIsNotALiveActivityIntent() {
         #expect(!(LogWalletTransaction() is any LiveActivityIntent))
+        #expect(!(LogPaymentNotification() is any LiveActivityIntent))
     }
 
     @Test func journalRoundTripsAndDrains() throws {

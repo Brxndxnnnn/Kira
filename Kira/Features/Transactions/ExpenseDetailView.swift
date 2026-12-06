@@ -26,24 +26,19 @@ struct ExpenseDetailView: View {
 
                 KiraCard(padding: 0) {
                     VStack(spacing: 0) {
-                        Button { isPickingCategory = true } label: {
-                            DetailRow(label: "Category", symbol: "tag.fill") {
-                                HStack(spacing: 6) {
-                                    Text(expense.category.displayName)
-                                    Image(systemName: "chevron.up.chevron.down")
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
+                        if expense.isReceived {
+                            DetailRow(label: "Type", symbol: "arrow.down.left") {
+                                Text("Money received")
                             }
+                        } else {
+                            categoryRow
                         }
-                        .buttonStyle(PressableStyle())
-                        .accessibilityHint("Changes the category")
                         rowDivider
                         DetailRow(label: "Date", symbol: "calendar") {
                             Text(expense.date.formatted(date: .abbreviated, time: .shortened))
                         }
                         rowDivider
-                        DetailRow(label: "Paid with", symbol: "creditcard.fill") {
+                        DetailRow(label: expense.isReceived ? "Received in" : "Paid with", symbol: "creditcard.fill") {
                             Text(expense.card?.displayName ?? "Cash or other")
                         }
                         rowDivider
@@ -101,17 +96,39 @@ struct ExpenseDetailView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
     }
 
+    private var categoryRow: some View {
+        Button { isPickingCategory = true } label: {
+            DetailRow(label: "Category", symbol: "tag.fill") {
+                HStack(spacing: 6) {
+                    Text(expense.category.displayName)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityHint("Changes the category")
+    }
+
     private var header: some View {
         VStack(spacing: Theme.Spacing.m) {
-            CategoryIcon(category: expense.category, size: 76)
-                .kiraAnimation(value: expense.category?.persistentModelID)
+            Group {
+                if expense.isReceived {
+                    CategoryIcon(symbol: "arrow.down.left", color: .green, size: 76)
+                } else {
+                    CategoryIcon(category: expense.category, size: 76)
+                }
+            }
+            .kiraAnimation(value: expense.category?.persistentModelID)
 
             Text(expense.displayMerchant)
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
 
-            Text(expense.formattedAmount)
+            Text(expense.signedFormattedAmount)
                 .font(.heroAmount(size: 48))
+                .foregroundStyle(expense.isReceived ? Color.green : Color.primary)
                 .monospacedDigit()
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)

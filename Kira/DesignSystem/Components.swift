@@ -85,7 +85,7 @@ struct ExpenseRow: View {
                 // At the largest text sizes there is no room for two columns:
                 // everything stacks, and nothing is truncated.
                 HStack(alignment: .top, spacing: Theme.Spacing.m) {
-                    CategoryIcon(category: expense.category)
+                    icon
                     VStack(alignment: .leading, spacing: 2) {
                         Text(expense.displayMerchant)
                             .font(.body.weight(.medium))
@@ -99,7 +99,7 @@ struct ExpenseRow: View {
                 }
             } else {
                 HStack(spacing: Theme.Spacing.m) {
-                    CategoryIcon(category: expense.category)
+                    icon
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(expense.displayMerchant)
@@ -129,12 +129,28 @@ struct ExpenseRow: View {
 
     private var amountUnknown: Bool { expense.needsReview && expense.amount == 0 }
 
+    /// Money received has no category, so it gets its own green arrow.
+    @ViewBuilder
+    private var icon: some View {
+        if expense.isReceived {
+            CategoryIcon(symbol: "arrow.down.left", color: .green)
+        } else {
+            CategoryIcon(category: expense.category)
+        }
+    }
+
     /// An unread amount is shown as a dash rather than a misleading "$0.00".
+    /// Money received reads "+$15.00" in green.
     private var amountText: some View {
-        Text(amountUnknown ? "—" : expense.formattedAmount)
+        Text(amountUnknown ? "—" : expense.signedFormattedAmount)
             .font(.amount(.body))
             .monospacedDigit()
-            .foregroundStyle(amountUnknown ? .secondary : .primary)
+            .foregroundStyle(amountUnknown ? Color.secondary : expense.isReceived ? Color.green : Color.primary)
+    }
+
+    /// "Food & Drink" for spending, "Received · PayNow" for money in.
+    private var kindLabel: String {
+        expense.isReceived ? "Received · \(expense.source.label)" : expense.category.displayName
     }
 
     @ViewBuilder
@@ -153,7 +169,7 @@ struct ExpenseRow: View {
 
     /// Card name goes last so it is the part that truncates on narrow screens.
     private var subtitle: String {
-        var parts = [expense.category.displayName]
+        var parts = [kindLabel]
         parts.append(showsDate
             ? expense.date.formatted(.dateTime.day().month(.abbreviated))
             : expense.date.formatted(date: .omitted, time: .shortened))
@@ -162,7 +178,9 @@ struct ExpenseRow: View {
     }
 
     private var accessibilityText: String {
-        var text = "\(expense.displayMerchant), \(amountUnknown ? "amount unknown" : expense.formattedAmount), \(expense.category.displayName)"
+        var text = expense.isReceived
+            ? "Received \(expense.formattedAmount) from \(expense.displayMerchant) by \(expense.source.label)"
+            : "\(expense.displayMerchant), \(amountUnknown ? "amount unknown" : expense.formattedAmount), \(expense.category.displayName)"
         if let card = expense.card { text += ", \(card.displayName)" }
         text += ", \(expense.date.formatted(date: .abbreviated, time: .shortened))"
         if expense.needsReview { text += ", needs review" }

@@ -19,6 +19,12 @@ nonisolated struct RawCapture: Codable, Equatable, Sendable {
     var presetCurrencyCode: String?
     /// Category chosen explicitly by the user; skips auto-categorisation.
     var presetCategoryName: String?
+    /// `ExpenseKind.rawValue`; nil means money spent. Optional so journal
+    /// entries written before money in existed still decode.
+    var kind: String?
+    /// The source's own verbatim record, when it isn't merchant, amount and card
+    /// (a notification's title, subtitle and body).
+    var rawText: String?
 
     init(source: ExpenseSource, merchant: String? = nil, amount: String? = nil, card: String? = nil, date: Date = .now) {
         self.source = source.rawValue
@@ -30,6 +36,7 @@ nonisolated struct RawCapture: Codable, Equatable, Sendable {
 
     /// Verbatim record of what arrived, stored on the expense for review and debugging.
     var rawInput: String {
+        if let rawText { return rawText }
         func show(_ value: String?) -> String { value.map { "\"\($0)\"" } ?? "<none>" }
         var text = "merchant=\(show(merchant)) | amount=\(show(amount)) | card=\(show(card))"
         if let presetAmount { text += " | value=\(presetAmount) \(presetCurrencyCode ?? "")" }
@@ -53,6 +60,8 @@ struct CaptureResult {
     /// Short spoken/displayed confirmation, e.g. "Logged $12.50 at Toast Box".
     var dialog: String {
         switch outcome {
+        case .logged where expense.isReceived:
+            "Logged \(expense.formattedAmount) received from \(expense.displayMerchant)"
         case .logged:
             "Logged \(expense.formattedAmount) at \(expense.displayMerchant)"
         case .duplicate:
@@ -71,6 +80,10 @@ struct CapturePipeline {
     /// Two captures with the same card, amount and merchant this close together
     /// are treated as one payment reported twice.
     var duplicateWindow: TimeInterval = 60
+    /// A tap is reported by both the Wallet trigger and Wallet's notification,
+    /// which may name the merchant differently and arrive a little apart. The
+    /// same amount from the other of the two within this window is that payment.
+    var applePayPairWindow: TimeInterval = 5 * 60
     var homeCurrency = Money.homeCurrency
 
     @discardableResult
@@ -98,8 +111,10 @@ struct CapturePipeline {
             return CaptureResult(expense: existing, outcome: .duplicate)
         }
 
+        let kind = capture.kind.flatMap(ExpenseKind.init(rawValue:)) ?? .spent
         let card = try findOrCreateCard(named: cardName, usedAt: capture.date, in: context)
-        let category = try resolveCategory(for: capture, merchant: merchant, in: context)
+        // Money received has no spending category.
+        let category = kind == .received ? nil : try resolveCategory(for: capture, merchant: merchant, in: context)
 
         let expense = Expense(
             amount: parsed?.amount ?? 0,
@@ -112,7 +127,8 @@ struct CapturePipeline {
             source: ExpenseSource(rawValue: capture.source),
             status: isComplete ? .confirmed : .needsReview,
             note: capture.note,
-            rawInput: capture.rawInput
+            rawInput: capture.rawInput,
+            kind: kind
         )
         context.insert(expense)
         try context.save()
@@ -122,6 +138,7 @@ struct CapturePipeline {
     private func findDuplicate(
         of capture: RawCapture, merchant: String, parsed: ParsedAmount, cardName: String, in context: ModelContext
     ) throws -> Expense? {
+        if let paired = try findApplePayPair(of: capture, parsed: parsed, in: context) { return paired }
         let lower = capture.date.addingTimeInterval(-duplicateWindow)
         let upper = capture.date.addingTimeInterval(duplicateWindow)
         let source = capture.source
@@ -134,6 +151,19 @@ struct CapturePipeline {
                 && candidate.merchant.caseInsensitiveCompare(merchant) == .orderedSame
                 && (candidate.card?.name ?? "").caseInsensitiveCompare(cardName) == .orderedSame
         }
+    }
+
+    /// The same Apple Pay payment already logged by the other Apple Pay source.
+    private func findApplePayPair(of capture: RawCapture, parsed: ParsedAmount, in context: ModelContext) throws -> Expense? {
+        let source = ExpenseSource(rawValue: capture.source)
+        guard source.applePayFamily else { return nil }
+        let other = (source == .applePay ? ExpenseSource.applePayNotification : .applePay).rawValue
+        let lower = capture.date.addingTimeInterval(-applePayPairWindow)
+        let upper = capture.date.addingTimeInterval(applePayPairWindow)
+        let candidates = try context.fetch(FetchDescriptor<Expense>(
+            predicate: #Predicate { $0.date >= lower && $0.date <= upper && $0.sourceRaw == other }
+        ))
+        return candidates.first { $0.amount == parsed.amount && $0.currencyCode == parsed.currencyCode }
     }
 
     /// Cards are keyed by the name Wallet reports. The first time a name appears a card is created for it.

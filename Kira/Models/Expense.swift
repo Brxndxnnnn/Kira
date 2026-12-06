@@ -12,12 +12,22 @@ nonisolated struct ExpenseSource: RawRepresentable, Hashable, Sendable {
     static let manual = ExpenseSource(rawValue: "manual")
     static let applePay = ExpenseSource(rawValue: "applePay")
     static let siri = ExpenseSource(rawValue: "siri")
+    /// An Apple Pay payment read from Wallet's notification (online and in-app
+    /// checkouts, which the tap trigger doesn't see).
+    static let applePayNotification = ExpenseSource(rawValue: "applePayNotification")
+    static let payNow = ExpenseSource(rawValue: "payNow")
+    static let payLah = ExpenseSource(rawValue: "payLah")
+    static let bankTransfer = ExpenseSource(rawValue: "bankTransfer")
 
     var label: String {
         switch self {
         case .manual: "Added manually"
         case .applePay: "Apple Pay"
+        case .applePayNotification: "Apple Pay notification"
         case .siri: "Siri & Shortcuts"
+        case .payNow: "PayNow"
+        case .payLah: "PayLah!"
+        case .bankTransfer: "Bank transfer"
         default: rawValue.capitalized
         }
     }
@@ -26,10 +36,23 @@ nonisolated struct ExpenseSource: RawRepresentable, Hashable, Sendable {
         switch self {
         case .manual: "hand.tap.fill"
         case .applePay: "wave.3.right.circle.fill"
+        case .applePayNotification: "bell.badge.fill"
         case .siri: "mic.fill"
+        case .payNow, .payLah, .bankTransfer: "arrow.left.arrow.right.circle.fill"
         default: "tray.and.arrow.down.fill"
         }
     }
+
+    /// Sources that report the same Apple Pay payment: a tap fires both the Wallet
+    /// trigger and Wallet's notification.
+    var applePayFamily: Bool { self == .applePay || self == .applePayNotification }
+}
+
+/// Whether an entry is money spent or money received.
+nonisolated enum ExpenseKind: String, Sendable {
+    case spent
+    /// A transfer in, such as a friend paying back their share. Never counted as spending.
+    case received
 }
 
 nonisolated enum ExpenseStatus: String, Sendable {
@@ -57,6 +80,8 @@ final class Expense {
     /// Everything the capture source handed over, verbatim, for review and debugging.
     var rawInput: String?
     var createdAt: Date
+    /// `ExpenseKind.rawValue`. Has a default so stores from before money in existed open unchanged.
+    var kindRaw: String = "spent"
 
     init(
         amount: Decimal,
@@ -69,7 +94,8 @@ final class Expense {
         source: ExpenseSource = .manual,
         status: ExpenseStatus = .confirmed,
         note: String = "",
-        rawInput: String? = nil
+        rawInput: String? = nil,
+        kind: ExpenseKind = .spent
     ) {
         self.amount = amount
         self.currencyCode = currencyCode
@@ -83,6 +109,7 @@ final class Expense {
         self.note = note
         self.rawInput = rawInput
         self.createdAt = .now
+        self.kindRaw = kind.rawValue
     }
 
     var source: ExpenseSource {
@@ -97,12 +124,23 @@ final class Expense {
 
     var needsReview: Bool { status == .needsReview }
 
+    var kind: ExpenseKind {
+        get { ExpenseKind(rawValue: kindRaw) ?? .spent }
+        set { kindRaw = newValue.rawValue }
+    }
+
+    /// Money received. Shown in lists, never added to spending totals.
+    var isReceived: Bool { kind == .received }
+
     var displayMerchant: String {
         let trimmed = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Unknown merchant" : trimmed
     }
 
     var formattedAmount: String { Money.format(amount, currency: currencyCode) }
+
+    /// The amount as lists show it: "+$15.00" for money received.
+    var signedFormattedAmount: String { isReceived ? "+" + formattedAmount : formattedAmount }
 
     var isHomeCurrency: Bool { currencyCode == Money.homeCurrency }
 }

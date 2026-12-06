@@ -95,6 +95,16 @@ struct SettingsView: View {
                 notificationsDenied = notificationsEnabled && status == .denied
             }
 
+            Section {
+                NavigationLink(value: SettingsRoute.notificationSetup) {
+                    Label("Payment Notifications", systemImage: "bell.badge.waveform.fill")
+                }
+            } header: {
+                Text("Transfers & Online Payments")
+            } footer: {
+                Text("Logs PayNow and PayLah! transfers, money you receive, and Apple Pay checkouts online, from their notifications.")
+            }
+
             Section("Organise") {
                 NavigationLink(value: SettingsRoute.categories) {
                     LabeledContent {
@@ -158,6 +168,7 @@ struct SettingsView: View {
             case .categories: CategoriesView()
             case .rules: MerchantRulesView()
             case .cards: CardsView()
+            case .notificationSetup: NotificationSetupView()
             }
         }
         .sheet(item: $export) { ExportSheet(export: $0) }

@@ -12,6 +12,7 @@ enum SettingsRoute: String, Hashable {
     case categories
     case rules
     case cards
+    case notificationSetup
 }
 
 /// Cross-tab navigation state.

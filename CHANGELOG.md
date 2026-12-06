@@ -6,6 +6,10 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- Logs PayNow and PayLah! transfers, and Apple Pay checkouts online and in apps, from their notifications (iOS 27). Set it up in Settings → Payment Notifications.
+- Money received, such as a friend paying you back by PayNow or PayLah!, is logged with a green "+" amount. It is never counted as spending.
+- A PayLah! transfer you send is logged as a reminder waiting in Review for its amount, because PayLah! only emails these and the email's notification doesn't show the amount.
+- The CSV export has a Type column: Spent or Received.
 - Home Screen widget ("This Month") in small and medium sizes, plus Lock Screen versions, showing spending so far this month.
 - Live Activity for each captured payment: Kira's own card in the Dynamic Island and on the Lock Screen. Can be switched off in Settings.
 - Kira's own card when a "payment logged" notification is expanded.

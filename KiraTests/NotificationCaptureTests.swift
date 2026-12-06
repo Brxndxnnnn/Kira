@@ -1,0 +1,284 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Kira
+
+/// Notification wording copied from real DBS digibank, PayLah! and Gmail
+/// notifications (December 2026), with names, account and mobile numbers replaced.
+enum NotificationSamples {
+    static let now = TestSupport.date(2026, 12, 6, hour: 17, minute: 0)
+
+    static let payNowSent = PaymentNotification(
+        app: "DBS digibank", title: "DBS digibank", subtitle: nil,
+        body: "Fr DBS: Successful PayNow: S$12.50 from A/C ending 1234 to TAN AH KOW (MOBILE ending 5678), 06 Dec 16:57 SGT. If unauthorised, call DBS hotline."
+    )
+    static let payNowReceived = PaymentNotification(
+        app: "DBS digibank", title: "DBS digibank", subtitle: nil,
+        body: "You received SGD 15.00 from TAN, AH KOW to your A/C ending 1234 on 06 Dec 16:57 SGT. Didn't expect this? If it's a joint A/C, it may be for your joint A/C holder. Otherwise, contact DBS hotline."
+    )
+    static let payLahReceived = PaymentNotification(
+        app: "DBS PayLah!", title: "DBS PayLah!", subtitle: nil, body: "tan ah kow has sent you S$1.00."
+    )
+    static let payLahSentEmail = PaymentNotification(
+        app: "Gmail", title: "PayLah! Alerts", subtitle: "Transaction Alerts",
+        body: "Transaction Alerts Problems viewing this email? Select \"always display images\". Transaction Ref: TF000000000000000000 Dear Sir / Madam, We refer to your PayLah! Transfer dated 06 Dec. We are"
+    )
+    static let payNowSentEmail = PaymentNotification(
+        app: "Gmail", title: "ibanking.alert@dbs.com", subtitle: "iBanking Alerts",
+        body: "Dear Customer, We refer to your PAYNOW dated 06 Dec. We are pleased to confirm that the transaction was completed. Date & Time: 06 Dec 16:57 (SGT) Amount: SGD1."
+    )
+    static let payNowReceivedEmail = PaymentNotification(
+        app: "Gmail", title: "ibanking.alert@dbs.com", subtitle: "digibank Alerts - You've received a transfer",
+        body: "digibank Alerts - You've received a transfer Problems viewing this email? Select \"always display images\" Transaction Ref:"
+    )
+}
+
+struct NotificationReaderTests {
+    private let now = NotificationSamples.now
+
+    private func payment(_ reading: NotificationReading) throws -> NotificationPayment {
+        switch reading {
+        case .spent(let payment), .received(let payment): payment
+        default: throw ReadingError.notAPayment(reading)
+        }
+    }
+
+    private enum ReadingError: Error { case notAPayment(NotificationReading) }
+
+    @Test func payNowSentFromDigibank() throws {
+        let reading = NotificationReader.read(NotificationSamples.payNowSent, now: now)
+        guard case .spent = reading else { Issue.record("expected money spent, got \(reading)"); return }
+        let payment = try payment(reading)
+        #expect(payment.amount == Decimal(string: "12.50"))
+        #expect(payment.currencyCode == "SGD")
+        #expect(payment.counterparty == "Tan Ah Kow")
+        #expect(payment.account == "DBS A/C 1234")
+        #expect(payment.service == "PayNow")
+        #expect(payment.date == TestSupport.date(2026, 12, 6, hour: 16, minute: 57))
+    }
+
+    @Test func payNowReceivedFromDigibankKeepsTheCommaInTheName() throws {
+        let reading = NotificationReader.read(NotificationSamples.payNowReceived, now: now)
+        guard case .received = reading else { Issue.record("expected money received, got \(reading)"); return }
+        let payment = try payment(reading)
+        #expect(payment.amount == 15)
+        #expect(payment.counterparty == "Tan, Ah Kow")
+        #expect(payment.account == "DBS A/C 1234")
+        #expect(payment.date == TestSupport.date(2026, 12, 6, hour: 16, minute: 57))
+    }
+
+    @Test func payeeNameWithACommaBeforeTheProxy() throws {
+        var notification = NotificationSamples.payNowSent
+        notification.body = "Fr DBS: Successful PayNow: S$1,234.00 from A/C ending 1234 to TAN, AH KOW (MOBILE ending 5678), 06 Dec 16:57 SGT."
+        let payment = try payment(NotificationReader.read(notification, now: now))
+        #expect(payment.amount == 1234)
+        #expect(payment.counterparty == "Tan, Ah Kow")
+    }
+
+    @Test func payLahReceived() throws {
+        let reading = NotificationReader.read(NotificationSamples.payLahReceived, now: now)
+        guard case .received = reading else { Issue.record("expected money received, got \(reading)"); return }
+        let payment = try payment(reading)
+        #expect(payment.amount == 1)
+        #expect(payment.counterparty == "Tan Ah Kow")
+        #expect(payment.service == "PayLah!")
+        #expect(payment.date == nil, "PayLah! gives no time; the arrival time is used")
+    }
+
+    @Test func payLahSentEmailCutOffBeforeTheAmountIsATransferToComplete() {
+        #expect(NotificationReader.read(NotificationSamples.payLahSentEmail, now: now)
+            == .transferWithoutAmount(service: "PayLah!", account: "PayLah!"))
+    }
+
+    /// If a mail app ever shows more of the email, a complete amount is used.
+    @Test func payLahSentEmailWithTheWholeAmountIsLogged() throws {
+        var notification = NotificationSamples.payLahSentEmail
+        notification.body = "Dear Sir / Madam, We refer to your PayLah! Transfer dated 06 Dec. We are pleased to confirm that the transaction was completed. Date & Time: 06 Dec 16:56 (SGT) Amount: SGD1.00 From: PayLah! Wallet (Mobile ending 0000) To: tan ah kow (Mobile ending 5678) To view"
+        let payment = try payment(NotificationReader.read(notification, now: now))
+        #expect(payment.amount == 1)
+        #expect(payment.counterparty == "Tan Ah Kow")
+        #expect(payment.date == TestSupport.date(2026, 12, 6, hour: 16, minute: 56))
+    }
+
+    /// "SGD1." is "SGD1.00" cut in half; it could as well be "SGD1.50". Never trust it.
+    @Test func amountsCutOffMidNumberAreNeverUsed() {
+        var notification = NotificationSamples.payLahSentEmail
+        notification.body = "We refer to your PayLah! Transfer dated 06 Dec. Date & Time: 06 Dec 16:56 (SGT) Amount: SGD1."
+        #expect(NotificationReader.read(notification, now: now) == .transferWithoutAmount(service: "PayLah!", account: "PayLah!"))
+    }
+
+    @Test func dbsEmailsTheDigibankAppAlreadyCoversAreIgnored() {
+        #expect(NotificationReader.read(NotificationSamples.payNowSentEmail, now: now) == .ignored)
+        #expect(NotificationReader.read(NotificationSamples.payNowReceivedEmail, now: now) == .ignored)
+    }
+
+    @Test func notificationsThatArentPaymentsAreIgnored() {
+        let samples = [
+            PaymentNotification(app: "Gmail", title: "Sam", subtitle: "Lunch?", body: "Are we still on for 12.30?"),
+            PaymentNotification(app: "DBS digibank", title: "DBS digibank", subtitle: nil, body: "Your OTP is 123456. Do not share it with anyone."),
+            PaymentNotification(app: "Gmail", title: "Shop", subtitle: "Sale", body: "Get S$20 off your next order"),
+            PaymentNotification(app: nil, title: nil, subtitle: nil, body: nil),
+        ]
+        for sample in samples {
+            #expect(NotificationReader.read(sample, now: now) == .ignored, "\(sample.text)")
+        }
+    }
+
+    @Test func walletNotificationsAreAlwaysPayments() {
+        let reading = NotificationReader.read(
+            PaymentNotification(app: "Wallet", title: "DBS Altitude Visa", subtitle: "TOAST BOX", body: "S$5.80"), now: now
+        )
+        #expect(reading == .cardPayment(merchant: "TOAST BOX", amount: "S$5.80", card: "DBS Altitude Visa"))
+
+        let sentence = NotificationReader.read(
+            PaymentNotification(app: "Wallet", title: "DBS Altitude Visa", subtitle: nil, body: "S$5.80 at Toast Box"), now: now
+        )
+        #expect(sentence == .cardPayment(merchant: "Toast Box", amount: "S$5.80", card: "DBS Altitude Visa"))
+
+        // Unknown wording still reaches Review rather than being dropped.
+        let unknown = NotificationReader.read(PaymentNotification(app: "Wallet", title: "Wallet", subtitle: nil, body: "Something new"), now: now)
+        #expect(unknown == .cardPayment(merchant: "Wallet", amount: "Something new", card: nil))
+    }
+
+    @Test func walletIsRecognisedWithoutTheAppField() {
+        let reading = NotificationReader.read(PaymentNotification(app: nil, title: "DBS Altitude Visa", subtitle: "TOAST BOX", body: "S$5.80"), now: now)
+        #expect(reading == .cardPayment(merchant: "TOAST BOX", amount: "S$5.80", card: "DBS Altitude Visa"))
+    }
+
+    @Test func bankDatesWithoutAYear() {
+        let newYear = TestSupport.date(2027, 1, 1, hour: 0, minute: 5)
+        #expect(NotificationReader.bankDate("31 Dec 23:58", now: newYear) == TestSupport.date(2026, 12, 31, hour: 23, minute: 58))
+        #expect(NotificationReader.bankDate("06 Dec 2026 16:57", now: now) == TestSupport.date(2026, 12, 6, hour: 16, minute: 57))
+        #expect(NotificationReader.bankDate("06 Jan 16:57", now: now) == nil, "a month away means a stale or replayed notification")
+    }
+
+    @Test(arguments: [
+        ("TAN AH KOW", "Tan Ah Kow"), ("tan ah kow", "Tan Ah Kow"), ("TAN, AH-KOW", "Tan, Ah-Kow"),
+        ("Tan Ah Kow", "Tan Ah Kow"), ("NG  WEI ", "Ng Wei"),
+    ])
+    func personNames(_ raw: String, _ expected: String) {
+        #expect(NotificationReader.personName(raw) == expected)
+    }
+}
+
+@MainActor
+struct NotificationPipelineTests {
+    private let now = NotificationSamples.now
+
+    private func ingest(_ notification: PaymentNotification, in context: ModelContext) throws -> CaptureResult? {
+        let reading = NotificationReader.read(notification, now: now)
+        guard let capture = RawCapture(reading, from: notification, receivedAt: now) else { return nil }
+        return try CapturePipeline().ingest(capture, in: context)
+    }
+
+    @Test func payNowSentIsAConfirmedExpense() throws {
+        let context = try TestSupport.makeContext()
+        let result = try #require(try ingest(NotificationSamples.payNowSent, in: context))
+        #expect(result.outcome == .logged)
+        let expense = result.expense
+        #expect(expense.kind == .spent)
+        #expect(expense.amount == Decimal(string: "12.50"))
+        #expect(expense.merchant == "Tan Ah Kow")
+        #expect(expense.card?.name == "DBS A/C 1234")
+        #expect(expense.source == .payNow)
+        #expect(expense.date == TestSupport.date(2026, 12, 6, hour: 16, minute: 57))
+        #expect(expense.rawInput?.contains("Successful PayNow") == true, "the notification is kept verbatim")
+    }
+
+    @Test func moneyReceivedIsLoggedWithoutACategory() throws {
+        let context = try TestSupport.makeContext()
+        let result = try #require(try ingest(NotificationSamples.payNowReceived, in: context))
+        #expect(result.outcome == .logged)
+        #expect(result.expense.isReceived)
+        #expect(result.expense.category == nil)
+        #expect(result.expense.signedFormattedAmount.hasPrefix("+"))
+        #expect(result.dialog.contains("received from Tan, Ah Kow"))
+    }
+
+    @Test func payLahSentWithoutAnAmountWaitsInReview() throws {
+        let context = try TestSupport.makeContext()
+        let result = try #require(try ingest(NotificationSamples.payLahSentEmail, in: context))
+        #expect(result.outcome == .needsReview)
+        #expect(result.expense.merchant == RawCapture.payLahTransferName)
+        #expect(result.expense.amount == 0)
+        #expect(result.expense.reviewIssues == ["Amount missing"])
+        #expect(CaptureNotifier.message(for: result)?.title == "PayLah! transfer sent")
+    }
+
+    @Test func ignoredNotificationsSaveNothing() throws {
+        let context = try TestSupport.makeContext()
+        #expect(try ingest(NotificationSamples.payNowSentEmail, in: context) == nil)
+        #expect(try context.fetchCount(FetchDescriptor<Expense>()) == 0)
+    }
+
+    @Test func aTapReportedByBothAutomationsIsLoggedOnce() throws {
+        let context = try TestSupport.makeContext()
+        let pipeline = CapturePipeline()
+        let tap = try pipeline.ingest(
+            RawCapture(source: .applePay, merchant: "TOAST BOX 0123 SINGAPORE SG", amount: "5.80", card: "DBS Altitude Visa", date: now), in: context
+        )
+        #expect(tap.outcome == .logged)
+
+        // Wallet's notification for the same tap, worded differently, a minute later.
+        var alert = RawCapture(source: .applePayNotification, merchant: "Toast Box", amount: "S$5.80", card: "DBS Altitude Visa", date: now.addingTimeInterval(60))
+        alert.rawText = "app=\"Wallet\""
+        #expect(try pipeline.ingest(alert, in: context).outcome == .duplicate)
+
+        // An online checkout has no tap, so its notification is logged.
+        let online = RawCapture(source: .applePayNotification, merchant: "Shopee", amount: "S$23.90", card: "DBS Altitude Visa", date: now.addingTimeInterval(120))
+        #expect(try pipeline.ingest(online, in: context).outcome == .logged)
+        #expect(try context.fetchCount(FetchDescriptor<Expense>()) == 2)
+    }
+
+    @Test func moneyReceivedIsNeverCountedAsSpending() throws {
+        let context = try TestSupport.makeContext()
+        let food = try TestSupport.category("Food & Drink", in: context)
+        TestSupport.addExpense("60", merchant: "Hotpot", category: food, date: now.addingTimeInterval(-3600), in: context)
+        context.insert(Expense(amount: 15, merchant: "Tan Ah Kow", date: now, source: .payNow, kind: .received))
+        try context.save()
+
+        let expenses = try context.fetch(FetchDescriptor<Expense>())
+        let summary = HomeSummary(expenses: expenses, now: now, calendar: TestSupport.calendar)
+        #expect(summary.total == 60)
+        #expect(summary.transactionCount == 1)
+        #expect(summary.categories.map(\.total) == [60])
+        #expect(summary.recent.count == 2, "money received still shows in the recent list")
+
+        let sections = TransactionsViewModel().sections(from: expenses, calendar: TestSupport.calendar)
+        #expect(sections.map(\.total) == [60])
+
+        let rows = expenses.map(CSVExporter.row(for:))
+        #expect(Set(rows.map(\.type)) == ["Spent", "Received"])
+    }
+
+    @Test func coordinatorSkipsNotificationsThatArentPayments() async {
+        let dialog = await CaptureCoordinator.handle(
+            PaymentNotification(app: "Gmail", title: "Sam", subtitle: "Lunch?", body: "See you at 12.30"), now: now
+        )
+        #expect(dialog == CaptureCoordinator.ignoredDialog)
+    }
+
+    @Test func journalEntriesFromBeforeMoneyInStillDecode() throws {
+        let old = #"{"source":"applePay","merchant":"Toast Box","amount":"5.80","date":0,"note":""}"#
+        let capture = try JSONDecoder().decode(RawCapture.self, from: Data(old.utf8))
+        #expect(capture.kind == nil)
+        #expect(capture.rawText == nil)
+    }
+}
+
+struct NotificationSetupStepTests {
+    @Test func stepsNameTheTriggerTheActionAndTheFourFields() {
+        let text = NotificationSetupStep.allCases.map { "\($0.title) \($0.detail)" }.joined(separator: " ")
+        #expect(text.contains("Notification"))
+        #expect(text.contains("Log Payment Notification"))
+        for field in ["App", "Title", "Subtitle", "Body"] {
+            #expect(NotificationSetupStep.mapFields.detail.contains(field))
+        }
+        #expect(NotificationSetupStep.keepAutomationOn.detail.contains("Automation on"))
+        #expect(NotificationSetupStep.allCases.map(\.rawValue) == Array(0..<NotificationSetupStep.allCases.count))
+    }
+
+    @Test func actionTitleMatchesTheGuide() {
+        #expect(String(localized: LogPaymentNotification.title) == "Log Payment Notification")
+    }
+}
