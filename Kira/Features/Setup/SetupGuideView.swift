@@ -118,6 +118,8 @@ struct SetupGuideView: View {
                     Group {
                         if step == .notifications {
                             NotificationPreview()
+                        } else if step == .video {
+                            SetupVideoView(url: SetupStep.videoURL)
                         } else {
                             SetupScreenshots(shots: step.screenshots)
                         }

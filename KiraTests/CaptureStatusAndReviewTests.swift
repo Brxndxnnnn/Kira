@@ -142,6 +142,12 @@ struct SetupStepTests {
         }
     }
 
+    @Test func videoComesBetweenNotificationsAndVerify() {
+        #expect(SetupStep.notifications.next == .video)
+        #expect(SetupStep.video.next == .verify)
+        #expect(SetupStep.video.happensInShortcuts == false)
+    }
+
     @Test func everyStepHasAnInstruction() {
         for step in SetupStep.allCases {
             #expect(!step.title.isEmpty)
