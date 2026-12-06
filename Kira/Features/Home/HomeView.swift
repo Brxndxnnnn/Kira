@@ -8,6 +8,9 @@ struct HomeView: View {
     @Query private var expenses: [Expense]
     @Query(filter: #Predicate<Expense> { $0.statusRaw == "needsReview" })
     private var needingReview: [Expense]
+    @Query(filter: #Predicate<Expense> { $0.needsCategory && $0.statusRaw != "needsReview" })
+    private var unsortedTransfers: [Expense]
+    @State private var isSortingTransfers = false
 
     @Namespace private var zoom
     private let now: Date
@@ -37,6 +40,11 @@ struct HomeView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
+                if !unsortedTransfers.isEmpty {
+                    SortTransfersBanner(count: unsortedTransfers.count) { isSortingTransfers = true }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
                 if summary.isEmpty {
                     EmptyStateView(
                         symbol: "sparkles",
@@ -61,6 +69,7 @@ struct HomeView: View {
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.bottom, Theme.Spacing.xxl)
             .kiraAnimation(value: needingReview.count)
+            .kiraAnimation(value: unsortedTransfers.count)
             .kiraAnimation(value: expenses.count)
         }
         .background(Color.kiraBackground)
@@ -69,6 +78,7 @@ struct HomeView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { AddExpenseButton() }
         }
+        .sheet(isPresented: $isSortingTransfers) { SortTransfersSheet() }
         .navigationDestination(for: Expense.self) { expense in
             ExpenseDetailView(expense: expense)
                 .navigationTransition(.zoom(sourceID: expense.persistentModelID, in: zoom))
@@ -225,6 +235,40 @@ private struct ReviewBanner: View {
     }
 }
 
+/// Transfers out that are waiting for "what was it for?".
+private struct SortTransfersBanner: View {
+    let count: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Theme.Spacing.m) {
+                Image(systemName: "arrow.left.arrow.right.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.tint)
+                    .symbolEffect(.bounce, value: count)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(count == 1 ? "What was your transfer for?" : "What were your \(count) transfers for?")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .contentTransition(.numericText())
+                    Text("Pick a category for PayNow and PayLah! payments.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(Theme.Spacing.l)
+            .background(.tint.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityHint("Asks what each transfer was for")
+    }
+}
+
 // MARK: - Cards
 
 private struct CardSpendingCard: View {
@@ -235,13 +279,13 @@ private struct CardSpendingCard: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
-            SectionHeader("By Card")
+            SectionHeader("Paid With")
             KiraCard {
                 VStack(spacing: Theme.Spacing.l) {
                     ForEach(slices) { slice in
                         VStack(spacing: Theme.Spacing.s) {
                             HStack(spacing: Theme.Spacing.s) {
-                                Image(systemName: slice.card == nil ? "banknote.fill" : "creditcard.fill")
+                                Image(systemName: slice.card?.symbol ?? "banknote.fill")
                                     .font(.subheadline)
                                     .foregroundStyle(slice.color)
                                     .frame(width: 24)

@@ -142,7 +142,12 @@ private struct ReviewCard: View {
                     }
                 }
 
-                if let raw = expense.rawInput, !raw.isEmpty {
+                if let explanation = expense.reviewExplanation {
+                    Text(explanation)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let raw = expense.rawInput, !raw.isEmpty {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         Text("What Kira received")
                             .font(.caption.weight(.medium))

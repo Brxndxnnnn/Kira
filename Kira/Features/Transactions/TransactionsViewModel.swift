@@ -5,7 +5,8 @@ import SwiftData
 struct DaySection: Identifiable {
     let day: Date
     let expenses: [Expense]
-    /// Home-currency total for the day (foreign amounts cannot be summed without rates).
+    /// Home-currency spending for the day (foreign amounts cannot be summed without
+    /// rates, and money received isn't spending).
     let total: Decimal
 
     var id: Date { day }
@@ -71,7 +72,7 @@ final class TransactionsViewModel {
                     day: day,
                     expenses: items.sorted { $0.date > $1.date },
                     total: items
-                        .filter { $0.currencyCode == homeCurrency }
+                        .filter { $0.currencyCode == homeCurrency && !$0.isReceived }
                         .reduce(Decimal.zero) { $0 + $1.amount }
                 )
             }

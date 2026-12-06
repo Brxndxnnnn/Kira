@@ -23,13 +23,13 @@ struct CSVExporterTests {
     }
 
     @Test func headerOnlyWhenEmpty() {
-        #expect(CSVExporter.csv(rows: []) == "Date,Time,Merchant,Amount,Currency,Category,Card,Source,Status,Note,Original Merchant\r\n")
+        #expect(CSVExporter.csv(rows: []) == "Date,Time,Merchant,Amount,Currency,Category,Card,Source,Status,Note,Original Merchant,Type\r\n")
     }
 
     @Test func plainRow() {
         let output = lines([row()])
         #expect(output.count == 3) // header, row, trailing empty after final CRLF
-        #expect(output[1] == "2026-03-05,09:07,Toast Box,12.50,SGD,Food & Drink,DBS,Apple Pay,Confirmed,,")
+        #expect(output[1] == "2026-03-05,09:07,Toast Box,12.50,SGD,Food & Drink,DBS,Apple Pay,Confirmed,,,Spent")
     }
 
     @Test func datesUseTheGivenTimeZone() {

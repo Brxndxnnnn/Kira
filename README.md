@@ -63,7 +63,7 @@ Kira/
                   SampleData (debug only)
     Capture/      RawCapture + CapturePipeline, AmountParser, MerchantCleaner, Categorizer,
                   CaptureCoordinator, CaptureJournal, CaptureNotifier
-  Intents/        LogWalletTransaction, AddExpense (+ CategoryEntity, KiraShortcuts)
+  Intents/        LogWalletTransaction, LogPaymentNotification, AddExpense (+ CategoryEntity, KiraShortcuts)
   Features/
     Home/         HomeSummary (pure derivation), HomeView, CategoryBreakdownCard
     Transactions/ TransactionsViewModel (search, filters, day grouping), list, detail, category picker
@@ -92,10 +92,12 @@ The store is a single SwiftData file in the App Group container (`KiraStore.stor
 
 | Model | Notes |
 | --- | --- |
-| `Expense` | `amount` (Decimal), `currencyCode`, cleaned `merchant` plus `rawMerchant`, `category`, `card`, `date`, `source`, `status` (`confirmed` / `needsReview`), `note`, `rawInput` |
+| `Expense` | `amount` (Decimal), `currencyCode`, cleaned `merchant` plus `rawMerchant`, `category`, `card`, `date`, `source`, `status` (`confirmed` / `needsReview`), `kind` (`spent` / `received`), `needsCategory`, `alsoReportedBy`, `note`, `rawInput` |
 | `Category` | `name`, SF Symbol, hex colour, sort order. Deleting one un-categorises its expenses and removes its rules |
 | `MerchantRule` | normalised `pattern` → `category` |
-| `Card` | `name` as Wallet reports it, optional `nickname`, colour, `lastUsedAt` |
+| `Card` | A card, bank account or wallet, named as its source reports it ("DBS Altitude Visa", "DBS A/C 1234", "PayLah!"), optional `nickname`, colour, `lastUsedAt`. Home shows them under "Paid With" |
+
+Money received (`kind == .received`, such as a friend's PayNow) is listed with a green "+" amount but never counted in spending totals, category and card breakdowns, day totals or the widget. It has no category. The CSV export marks each row Spent or Received. `kindRaw` has a default, so stores from before it existed open unchanged.
 
 `Expense.source` is stored as an open string (`ExpenseSource` is a `RawRepresentable` struct, not a closed enum), so a new source needs no schema migration.
 
@@ -143,7 +145,7 @@ Every source builds a `RawCapture` (merchant text, amount text, card text, date,
 1. **Parses the amount** (`AmountParser`) into a `Decimal` and ISO currency code. Handles `S$12.50`, `$12.50`, `SGD 12.50`, `12,50`, `1.234,56 €`, `US$1,234.56`, signs, other digit sets. A bare `$` or no symbol means the home currency. Returns nil instead of guessing when the text is not clearly one amount.
 2. **Cleans the merchant** (`MerchantCleaner`): strips processor prefixes (`SQ *`), trailing store codes, `SINGAPORE SG`, `PTE LTD`; fixes shouting capitals while keeping initialisms (NTUC, KFC) and brand spellings (McDonald's). The raw value is kept in `rawMerchant`.
 3. **Marks it complete or not.** A missing or unparseable amount, an amount of zero or less, or an empty merchant makes the entry `needsReview`.
-4. **Checks for a duplicate**: same source, card, amount, currency and merchant within 60 seconds returns the existing expense instead of saving another. Incomplete captures are never deduplicated, because two unreadable captures may be two payments.
+4. **Checks for a duplicate**: same source, kind (spent or received), card, amount, currency and merchant within 10 seconds returns the existing expense instead of saving another: an automation firing twice. The window is short so two real purchases of the same thing a minute apart stay two. Bank notifications carry the bank's own minute, so a repeated one has the very same time. The Wallet trigger and Wallet's notification are paired separately (below). Incomplete captures are never deduplicated, because two unreadable captures may be two payments.
 5. **Finds or creates the card** by the name Wallet reported.
 6. **Categorises** (`Categorizer`): the user's `MerchantRule`s first (longest matching pattern wins), then a built-in list of common Singapore merchants and keywords. Rules are learned whenever the user sets a category by hand (swipe, detail screen, or the editor).
 7. **Saves.**
@@ -151,6 +153,31 @@ Every source builds a `RawCapture` (merchant text, amount text, card text, date,
 `CaptureCoordinator` wraps this for intents: it runs the pipeline on the shared store, posts the optional confirmation notification (`CaptureNotifier`, local only, off-switch in Settings) and returns the dialog text ("Logged $12.50 at Toast Box"). If the store cannot be opened or the save fails, the raw capture is appended to `pending-captures.jsonl` beside the store (`CaptureJournal`) and replayed on the next app launch.
 
 `AddExpense(amount, merchant, category)` is the Siri/manual-shortcut intent. Its amount is an `IntentCurrencyAmount` (a `Decimal`), and it goes through the same pipeline with preset values.
+
+### Payment notifications (iOS 27)
+
+A second automation catches what the Wallet tap trigger can't. iOS 27 added a Shortcuts **Notification** trigger that runs when a chosen app posts a notification and hands over its App, Title, Subtitle, Body and Date. In Shortcuts: **+ → Edit → Automation → Notification**, choose **Wallet**, the banking apps (DBS digibank, DBS PayLah!) and the mail app, keep Automation on → add **Log Payment Notification** (Kira) → fill App, Title, Subtitle and Body from the **Notification** → turn off Show When Run. Settings → Payment Notifications lists these steps in the app.
+
+`LogPaymentNotification` passes the text to `NotificationReader`, which recognises wording seen in real notifications (samples in `NotificationCaptureTests`) and ignores everything else, so it is safe to run on every notification from those apps. Ignored notifications never open the store.
+
+| Notification | Reading |
+| --- | --- |
+| digibank "Successful PayNow: S$… from A/C ending … to NAME (…), 06 Dec 16:57 SGT" | Money spent, to NAME, at the bank's time |
+| digibank "You received SGD … from NAME to your A/C ending … on 06 Dec 16:57 SGT" | Money received |
+| PayLah! "NAME has sent you S$…" | Money received |
+| PayLah! "Transfer" email, via the mail app | PayLah! has no push for money sent, and the mail notification is cut off before the amount, so it is logged as a "PayLah! transfer" waiting in Review for the amount. An amount is only used if it is visibly complete (two decimals followed by more text) |
+| DBS PayNow emails | Ignored: the digibank notification already has every detail |
+| Wallet | Always a payment. Its wording isn't confirmed yet; Title as card, Subtitle as merchant and Body as amount is tried first, and anything unreadable goes to Review with the text kept |
+
+A tap is reported by both automations. The pipeline treats an Apple Pay capture and a Wallet notification with the same amount within 5 minutes as one payment (`applePayPairWindow`), whichever arrives first. Pairing is one to one: an entry records the report that matched it (`alsoReportedBy`) and absorbs no other, and the nearest unmatched entry is chosen. So two equal taps a minute apart stay two, and a trigger that timed out never makes the next equal payment disappear. `DuplicateTests` covers each ordering.
+
+Notifications are routed by where they came from (`NotificationReader.origin`): bank-app wording is only read from app notifications and email wording only from the mail app (a sender address in the title also marks email). A bank email quoting the app's sentence can't log a payment twice. Only "Successful PayNow" counts as money out; other "Successful …" notifications include top-ups to your own PayLah! wallet, which aren't spending.
+
+**Transfers out ask what they were for.** A PayNow or PayLah! payment goes to a person, and the same person can be paid for dinner one day and groceries the next, so Kira doesn't guess or learn rules from the name. The entry is saved without a category and with `needsCategory`; Kira's notification asks "What was it for?", Home shows a banner that opens `SortTransfersSheet` (one transfer at a time, a tap per category), and the detail screen asks too. "Leave Uncategorised" stops the question.
+
+**PayLah! money sent** has no amount in its notification, so the entry waits in Review (`isAwaitingAmount`) with its own wording ("We noticed you sent money with PayLah!…"). The detail screen shows an **Add Amount** button where the amount would be; tapping any amount opens the editor.
+
+The trigger cannot be tested in the Simulator: it fires, but iOS refuses to run the shortcut ("failed Spotlight content hydration").
 
 ## Adding a capture source
 
@@ -160,7 +187,7 @@ To add a source such as bank notifications:
 2. Write the entry point (an App Intent, an extension, a share action) that collects whatever the source provides.
 3. Build a `RawCapture(source: .bankNotification, merchant:, amount:, card:, date:)` from the unprocessed text and call `CaptureCoordinator.handle(_:)` (or `CapturePipeline().ingest(_:in:)` directly if you manage the context yourself). If the source already has structured values, set `presetAmount` / `presetCurrencyCode` / `presetCategoryName` instead of text.
 
-Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsReview` fallback, the journal and the notification are shared, and nothing in the UI needs to change: lists, totals and the detail screen read `source` generically. If the new source can report the same payment as the Wallet automation, extend `findDuplicate` to compare across sources (today it only compares within one source).
+Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsReview` fallback, the journal and the notification are shared, and nothing in the UI needs to change: lists, totals and the detail screen read `source` generically. If the new source can report the same payment as another source, extend `findDuplicate` to compare across them, as `findApplePayPair` does for the Wallet trigger and Wallet's notification.
 
 ## Widget, Live Activity and notification card
 
@@ -172,7 +199,7 @@ Three folders sit beside the app:
 
 Neither extension opens the data store. The app writes a small `SpendingSnapshot` to the App Group's preferences after every capture and whenever it moves to the background (`SpendingSnapshotWriter`), then asks WidgetKit to reload; the widget only reads it and resets itself on the 1st of the month. Payment details reach the Live Activity through ActivityKit and reach the notification card through the notification's `userInfo`.
 
-`LogWalletTransaction` is a plain `AppIntent`, not a `LiveActivityIntent`: as a Live Activity intent, a Wallet automation on a locked phone could fail before calling Kira at all. Kira saves the payment first, then tries the Live Activity and skips it if the system refuses. The activity is live for about 20 seconds (Dynamic Island), then stays on the Lock Screen for 10 minutes (`PaymentActivity`).
+`LogWalletTransaction` and `LogPaymentNotification` are plain `AppIntent`s, not `LiveActivityIntent`s: as a Live Activity intent, a Wallet automation on a locked phone could fail before calling Kira at all. Kira saves the payment first, then tries the Live Activity and skips it if the system refuses. The activity is live for about 20 seconds (Dynamic Island), then stays on the Lock Screen for 10 minutes (`PaymentActivity`).
 
 The widget needs the App Group, so it shows "Open Kira to start" in builds signed without that entitlement.
 

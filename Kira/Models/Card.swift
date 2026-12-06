@@ -28,4 +28,13 @@ final class Card {
     }
 
     var color: Color { Color(hex: colorHex) }
+
+    /// Cards, bank accounts and wallets all live here, named as their source
+    /// reports them ("DBS Altitude Visa", "DBS A/C 1234", "PayLah!").
+    var symbol: String {
+        let lower = name.lowercased()
+        if lower.contains("paylah") || lower.contains("wallet") { return "wallet.bifold.fill" }
+        if lower.contains("a/c") || lower.contains("account") { return "building.columns.fill" }
+        return "creditcard.fill"
+    }
 }

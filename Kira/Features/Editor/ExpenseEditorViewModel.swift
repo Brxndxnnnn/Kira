@@ -37,7 +37,8 @@ final class ExpenseEditorViewModel {
         let expense: Expense
         // Learn only from a deliberate pairing: a typed merchant with a newly chosen category.
         let categoryChanged = editing?.category?.persistentModelID != category?.persistentModelID
-        if !trimmedMerchant.isEmpty, category != nil, editing == nil || categoryChanged {
+        let isTransfer = editing?.source.isTransfer ?? false
+        if !trimmedMerchant.isEmpty, category != nil, !isTransfer, editing == nil || categoryChanged {
             Categorizer.learn(merchant: trimmedMerchant, category: category, in: context)
         }
 
@@ -51,6 +52,7 @@ final class ExpenseEditorViewModel {
             expense.note = trimmedNote
             // Saving an edit means the user has looked at it.
             expense.status = .confirmed
+            if category != nil { expense.needsCategory = false }
         } else {
             expense = Expense(
                 amount: entry.value,

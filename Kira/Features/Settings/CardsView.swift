@@ -55,14 +55,14 @@ struct CardsView: View {
         .scrollContentBackground(.hidden)
         .background(Color.kiraBackground)
         .kiraAnimation(value: cards.map(\.persistentModelID))
-        .navigationTitle("Cards")
+        .navigationTitle("Cards & Accounts")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
             if cards.isEmpty {
                 EmptyStateView(
                     symbol: "creditcard",
-                    title: "No cards yet",
-                    message: "Cards appear here on their own, the first time you pay with each one through Apple Pay."
+                    title: "Nothing here yet",
+                    message: "Cards and accounts appear here on their own, the first time each one is used with Apple Pay, PayNow or PayLah!."
                 )
             }
         }

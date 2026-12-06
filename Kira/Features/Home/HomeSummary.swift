@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// Everything the Home screen shows, derived from a list of expenses.
+/// Everything the Home screen shows, derived from a list of expenses. Totals and
+/// breakdowns count money spent only; the recent list also shows money received.
 /// Pure and synchronous so it can be unit tested without any UI.
 ///
 /// Totals are in the home currency only. Kira makes no network calls, so it has
@@ -71,8 +72,10 @@ struct HomeSummary {
         // Same day and time last month, clamped for shorter months (31 Mar -> 28 Feb).
         let lastMonthCutoff = min(calendar.date(byAdding: .month, value: -1, to: now) ?? monthStart, monthStart)
 
-        let thisMonth = expenses.filter { $0.date >= monthStart }
-        let lastMonth = expenses.filter { $0.date >= lastMonthStart && $0.date < monthStart }
+        // Money received is listed but never counted as spending.
+        let spending = expenses.filter { !$0.isReceived }
+        let thisMonth = spending.filter { $0.date >= monthStart }
+        let lastMonth = spending.filter { $0.date >= lastMonthStart && $0.date < monthStart }
         let home = thisMonth.filter { $0.currencyCode == homeCurrency }
 
         let total = home.reduce(Decimal.zero) { $0 + $1.amount }
