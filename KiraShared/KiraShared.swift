@@ -4,7 +4,7 @@ import SwiftUI
 /// notification extension.
 nonisolated enum KiraShared {
     /// App Group that holds the data store and the shared preferences.
-    static let appGroupID = "group.app.kira.2026"
+    static let appGroupID = "group.app.kira.Kira"
 
     /// Preferences shared between the app and its extensions. Falls back to the
     /// process's own defaults if the App Group is unavailable.
