@@ -10,6 +10,18 @@ enum CaptureCoordinator {
     private nonisolated static let log = Logger(subsystem: "app.kira.Kira", category: "capture")
 
     static let deferredDialog = "Saved. Kira will finish logging this payment when you next open it."
+    static let ignoredDialog = "Not a payment, so Kira left it alone."
+
+    /// For the Notification automation: reads the notification and logs it if it's
+    /// a payment. Most notifications from these apps aren't, and those never open the store.
+    static func handle(_ notification: PaymentNotification, now: Date = .now) async -> String {
+        let reading = NotificationReader.read(notification, now: now)
+        guard let capture = RawCapture(reading, from: notification, receivedAt: now) else {
+            log.info("Notification ignored: not a payment")
+            return ignoredDialog
+        }
+        return await handle(capture)
+    }
 
     static func handle(_ capture: RawCapture) async -> String {
         do {
@@ -32,9 +44,15 @@ enum CaptureCoordinator {
             let result = try CapturePipeline().ingest(capture, in: context)
             if notify {
                 let snapshot = SpendingSnapshotWriter.refresh(from: context)
-                let summary = PaymentSummary(result: result, snapshot: snapshot)
-                await CaptureNotifier.postIfEnabled(for: result, summary: summary)
-                if result.outcome != .duplicate { await PaymentActivity.show(summary) }
+                if result.expense.isReceived {
+                    // Money in gets a plain notification: the payment card and Live
+                    // Activity are about spending and this month's total.
+                    await CaptureNotifier.postIfEnabled(for: result)
+                } else {
+                    let summary = PaymentSummary(result: result, snapshot: snapshot)
+                    await CaptureNotifier.postIfEnabled(for: result, summary: summary)
+                    if result.outcome != .duplicate { await PaymentActivity.show(summary) }
+                }
             }
             return result.dialog
         } catch {

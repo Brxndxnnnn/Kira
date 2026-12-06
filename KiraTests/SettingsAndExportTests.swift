@@ -23,13 +23,13 @@ struct CSVExporterTests {
     }
 
     @Test func headerOnlyWhenEmpty() {
-        #expect(CSVExporter.csv(rows: []) == "Date,Time,Merchant,Amount,Currency,Category,Card,Source,Status,Note,Original Merchant\r\n")
+        #expect(CSVExporter.csv(rows: []) == "Date,Time,Merchant,Amount,Currency,Category,Card,Source,Status,Note,Original Merchant,Type\r\n")
     }
 
     @Test func plainRow() {
         let output = lines([row()])
         #expect(output.count == 3) // header, row, trailing empty after final CRLF
-        #expect(output[1] == "2026-03-05,09:07,Toast Box,12.50,SGD,Food & Drink,DBS,Apple Pay,Confirmed,,")
+        #expect(output[1] == "2026-03-05,09:07,Toast Box,12.50,SGD,Food & Drink,DBS,Apple Pay,Confirmed,,,Spent")
     }
 
     @Test func datesUseTheGivenTimeZone() {
@@ -233,9 +233,9 @@ struct CategoryManagerTests {
     @Test func deletionWording() {
         #expect(CategoryManager.deletionConsequence(expenses: 0, rules: 0) == "No expenses use this category.")
         #expect(CategoryManager.deletionConsequence(expenses: 1, rules: 1)
-            == "1 expense will become Uncategorized. 1 merchant rule that points to it will be removed.")
+            == "1 expense will become Uncategorised. 1 merchant rule that points to it will be removed.")
         #expect(CategoryManager.deletionConsequence(expenses: 12, rules: 3)
-            == "12 expenses will become Uncategorized. 3 merchant rules that point to it will be removed.")
+            == "12 expenses will become Uncategorised. 3 merchant rules that point to it will be removed.")
         #expect(CardsView.deletionConsequence(payments: 2).hasPrefix("Its 2 payments are kept"))
     }
 

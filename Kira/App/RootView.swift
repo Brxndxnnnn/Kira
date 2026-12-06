@@ -12,6 +12,7 @@ enum SettingsRoute: String, Hashable {
     case categories
     case rules
     case cards
+    case notificationSetup
 }
 
 /// Cross-tab navigation state.
@@ -20,6 +21,10 @@ final class AppRouter {
     var tab: AppTab = .home
     var isAddingExpense = false
     var isReviewing = false
+    /// "What was this for?", one transfer at a time.
+    var isSortingTransfers = false
+    /// Set by Review's Continue, so the transfers open once Review has gone.
+    var sortsTransfersAfterReview = false
     var isShowingSetup = false
     var isShowingOnboarding = false
     /// Navigation stacks, owned here so other screens can deep-link into them.
@@ -50,8 +55,15 @@ struct RootView: View {
         .sheet(isPresented: $router.isAddingExpense) {
             ExpenseEditorSheet()
         }
-        .sheet(isPresented: $router.isReviewing) {
-            ReviewView()
+        .sheet(isPresented: $router.isReviewing, onDismiss: {
+            guard router.sortsTransfersAfterReview else { return }
+            router.sortsTransfersAfterReview = false
+            router.isSortingTransfers = true
+        }) {
+            ReviewView().environment(router)
+        }
+        .sheet(isPresented: $router.isSortingTransfers) {
+            SortTransfersSheet()
         }
         .fullScreenCover(isPresented: $router.isShowingSetup) {
             SetupGuideView { router.isShowingSetup = false }

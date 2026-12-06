@@ -23,23 +23,6 @@ struct SettingsView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                    Image(systemName: "lock.shield.fill")
-                        .font(.largeTitle)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.tint)
-                        .accessibilityHidden(true)
-                    Text("Private by design")
-                        .font(.headline)
-                    Text("Everything Kira records stays on this iPhone. No account, no analytics and no network connection.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, Theme.Spacing.s)
-                .accessibilityElement(children: .combine)
-            }
-
-            Section {
                 CaptureStatusReader { status, now in
                     LabeledContent {
                         Text(status.text(now: now))
@@ -95,6 +78,16 @@ struct SettingsView: View {
                 notificationsDenied = notificationsEnabled && status == .denied
             }
 
+            Section {
+                NavigationLink(value: SettingsRoute.notificationSetup) {
+                    Label("Payment Notifications", systemImage: "bell.badge.waveform.fill")
+                }
+            } header: {
+                Text("Transfers & Online Payments")
+            } footer: {
+                Text("Logs PayNow and PayLah! transfers, money you receive, and Apple Pay checkouts online, from their notifications.")
+            }
+
             Section("Organise") {
                 NavigationLink(value: SettingsRoute.categories) {
                     LabeledContent {
@@ -114,7 +107,7 @@ struct SettingsView: View {
                     LabeledContent {
                         Text("\(cards.count)")
                     } label: {
-                        Label("Cards", systemImage: "creditcard.fill")
+                        Label("Cards & Accounts", systemImage: "creditcard.fill")
                     }
                 }
             }
@@ -142,12 +135,18 @@ struct SettingsView: View {
             } footer: {
                 Text(expenses.isEmpty
                     ? "There is nothing to export yet."
-                    : "The export contains every expense: date, merchant, amount, currency, category, card, source and note.")
+                    : "The export contains every expense: date, merchant, amount, currency, category, card, source, note and whether it was spent or received.")
             }
 
-            Section("About") {
+            Section {
                 LabeledContent("Version", value: AppVersion.display)
                 LabeledContent("Currency", value: Money.homeCurrency)
+            } header: {
+                Text("About")
+            } footer: {
+                // Worth saying, but not the first thing on every visit to Settings.
+                Label("Private by design. Everything Kira records stays on this iPhone: no account, no analytics and no network connection.", systemImage: "lock.shield.fill")
+                    .padding(.top, Theme.Spacing.s)
             }
         }
         .scrollContentBackground(.hidden)
@@ -158,6 +157,7 @@ struct SettingsView: View {
             case .categories: CategoriesView()
             case .rules: MerchantRulesView()
             case .cards: CardsView()
+            case .notificationSetup: NotificationSetupView()
             }
         }
         .sheet(item: $export) { ExportSheet(export: $0) }

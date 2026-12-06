@@ -53,6 +53,11 @@ nonisolated enum CaptureNotifier {
         switch result.outcome {
         case .duplicate:
             return nil // already confirmed the first time
+        case .needsReview where expense.isAwaitingAmount:
+            return Message(
+                title: "You sent money with \(expense.source.label)",
+                body: "How much was it? Open Kira to add the amount."
+            )
         case .needsReview:
             let known = [
                 expense.amount > 0 ? expense.formattedAmount : nil,
@@ -62,6 +67,13 @@ nonisolated enum CaptureNotifier {
             return Message(
                 title: "Payment needs review",
                 body: "Kira saved a payment\(detail) but couldn't read every detail. Open Kira to check it."
+            )
+        case .logged where expense.isReceived:
+            return Message(title: "Received from \(expense.displayMerchant)", body: "\(expense.formattedAmount) · \(expense.source.label)")
+        case .logged where expense.needsCategory:
+            return Message(
+                title: "Paid \(expense.displayMerchant)",
+                body: "\(expense.formattedAmount) · \(expense.source.label). What was it for? Open Kira to choose."
             )
         case .logged:
             var parts = [expense.formattedAmount, expense.category.displayName]

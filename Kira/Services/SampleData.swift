@@ -107,6 +107,27 @@ enum SampleData {
             status: .needsReview, rawInput: #"merchant=" " | amount="S$42.80" | card="Trust Link Card""#
         ))
 
+        // Transfers, as the Notification automation logs them: one waiting for
+        // "what was it for?", one paid back, and a PayLah! transfer missing its amount.
+        let account = Card(name: "DBS A/C 1234", colorHex: Palette.red)
+        let payLah = Card(name: "PayLah!", colorHex: Palette.slate)
+        [account, payLah].forEach(context.insert)
+        let dinner = Expense(
+            amount: 45, merchant: "Tan Ah Kow", card: account, date: now.addingTimeInterval(-7_200), source: .payNow
+        )
+        dinner.needsCategory = true
+        context.insert(dinner)
+        context.insert(Expense(
+            amount: 15, merchant: "Lim Mei Ling", card: account, date: now.addingTimeInterval(-3_000),
+            source: .payNow, kind: .received
+        ))
+        let payLahTransfer = Expense(
+            amount: 0, merchant: RawCapture.payLahTransferName, card: payLah, date: now.addingTimeInterval(-1_800),
+            source: .payLah, status: .needsReview
+        )
+        payLahTransfer.needsCategory = true
+        context.insert(payLahTransfer)
+
         // Rules as Kira would have learned them from category corrections.
         context.insert(MerchantRule(pattern: "don don donki", category: byName["Groceries"]))
         context.insert(MerchantRule(pattern: "happy paws vet", category: byName["Health"]))

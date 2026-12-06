@@ -21,11 +21,13 @@ nonisolated enum CSVExporter {
         var status: String
         var note: String
         var originalMerchant: String
+        /// "Spent" or "Received". Last, so columns people already rely on keep their place.
+        var type: String = "Spent"
     }
 
     static let header = [
         "Date", "Time", "Merchant", "Amount", "Currency", "Category", "Card", "Source", "Status", "Note",
-        "Original Merchant",
+        "Original Merchant", "Type",
     ]
 
     static func csv(rows: [Row], timeZone: TimeZone = .current) -> String {
@@ -47,6 +49,7 @@ nonisolated enum CSVExporter {
                 escape(row.status),
                 escape(text: row.note),
                 escape(text: row.originalMerchant),
+                escape(row.type),
             ]
             lines.append(fields.joined(separator: ","))
         }
@@ -124,7 +127,8 @@ extension CSVExporter {
             source: expense.source.label,
             status: expense.needsReview ? "Needs review" : "Confirmed",
             note: expense.note,
-            originalMerchant: expense.rawMerchant ?? ""
+            originalMerchant: expense.rawMerchant ?? "",
+            type: expense.isReceived ? "Received" : "Spent"
         )
     }
 
