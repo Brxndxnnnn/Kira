@@ -18,6 +18,7 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
     case mapFields
     case hideShortcutsBanner
     case notifications
+    case video
     case verify
 
     var id: Int { rawValue }
@@ -34,6 +35,7 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
         case .mapFields: "Fill in the three fields"
         case .hideShortcutsBanner: "Turn off Show When Run"
         case .notifications: "Get a quiet confirmation"
+        case .video: "Watch it done"
         case .verify: "Make a payment"
         }
     }
@@ -60,6 +62,8 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
             "Tap the arrow at the end of Kira's action and switch off Show When Run, so Shortcuts doesn't show its own banner each time. Then tap the back button to save."
         case .notifications:
             "Kira can show a silent notification each time a payment is logged, so you know it worked. You can switch this off in Settings at any time."
+        case .video:
+            "Not sure you got every step? This short video walks through the whole setup in the Shortcuts app, from start to finish."
         case .verify:
             "Pay for anything with Apple Pay. Kira will notice the moment it's logged."
         }
@@ -151,7 +155,7 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
                 crop: CGRect(x: 0, y: 0, width: 1, height: 0.503),
                 highlight: CGRect(x: 0.040, y: 0.411, width: 0.921, height: 0.056)
             )]
-        case .notifications, .verify:
+        case .notifications, .video, .verify:
             []
         }
     }
@@ -166,6 +170,10 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
     var previous: SetupStep? { SetupStep(rawValue: rawValue - 1) }
 
     static let shortcutsURL = URL(string: "shortcuts://")!
+
+    /// The walkthrough video shown on the `video` step, bundled with the app.
+    /// Nil until a `SetupGuide.mp4` is added to the app target.
+    static var videoURL: URL? { Bundle.main.url(forResource: "SetupGuide", withExtension: "mp4") }
 }
 
 /// One screenshot of the Shortcuts app, with the part worth showing and the thing to tap.
