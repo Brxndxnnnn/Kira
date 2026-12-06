@@ -11,6 +11,7 @@ struct ExpenseDetailView: View {
     @State private var isEditing = false
     @State private var isPickingCategory = false
     @State private var isConfirmingDelete = false
+    @State private var isSplitting = false
     @State private var confirmCount = 0
     @State private var deleteCount = 0
 
@@ -51,6 +52,18 @@ struct ExpenseDetailView: View {
                     }
                 }
 
+                if expense.isSplit {
+                    SplitCard(expense: expense) { isSplitting = true }
+                        .transition(.scale(scale: 0.95).combined(with: .opacity))
+                } else if canSplit {
+                    Button("Split Bill", systemImage: "person.2.fill") { isSplitting = true }
+                        .buttonStyle(SplitButtonStyle())
+                }
+
+                if !expense.paysBack.isEmpty {
+                    paysBackCard
+                }
+
                 if !expense.note.isEmpty {
                     textCard(title: "Note", text: expense.note, monospaced: false)
                 }
@@ -76,6 +89,10 @@ struct ExpenseDetailView: View {
                 Button("Edit") { isEditing = true }
             }
         }
+        .sheet(isPresented: $isSplitting) {
+            SplitBillSheet(expense: expense)
+        }
+        .kiraAnimation(value: expense.splitShares.count)
         .sheet(isPresented: $isEditing) {
             ExpenseEditorSheet(editing: expense)
         }
@@ -152,6 +169,38 @@ struct ExpenseDetailView: View {
 
     private var amountUnknown: Bool { expense.needsReview && expense.amount == 0 }
 
+    /// Only a bill you paid, with its amount known, can be split.
+    private var canSplit: Bool { !expense.isReceived && expense.amount > 0 && !expense.needsReview }
+
+    /// On money received: which split bill it paid back.
+    private var paysBackCard: some View {
+        KiraCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                Label("Paying you back", systemImage: "link")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.tint)
+                ForEach(expense.paysBack) { share in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(share.expense?.displayMerchant ?? "A split bill")
+                                .font(.body.weight(.medium))
+                            Text("\(share.displayName)'s share · \(Money.format(share.amount))")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Unlink") {
+                            withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion)) {
+                                ExpenseEditor.markUnpaid(share, in: context)
+                            }
+                        }
+                        .font(.subheadline.weight(.medium))
+                    }
+                }
+            }
+        }
+    }
+
     private var reviewCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             Label(expense.reviewIssues.first ?? "Needs a look", systemImage: "exclamationmark.circle.fill")
@@ -213,6 +262,19 @@ struct ExpenseDetailView: View {
                     .textSelection(.enabled)
             }
         }
+    }
+}
+
+private struct SplitButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(.tint)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(.tint.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(Theme.Motion.snappy, value: configuration.isPressed)
     }
 }
 
