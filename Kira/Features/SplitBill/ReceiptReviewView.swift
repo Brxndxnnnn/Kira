@@ -38,7 +38,7 @@ struct ReceiptReviewView: View {
             } header: {
                 Text("What Kira read")
             } footer: {
-                Text("Tap a line to include it or leave it out. Use the label on the right to say what it is, for example Total or Tax / charge. You can still edit everything afterwards.")
+                Text("Tap a line to include it or leave it out. Use the label on the right to say what it is, for example Total or Tax / charge. Next you'll tap who had each item.")
             }
         }
         .navigationTitle("Check the Scan")
@@ -53,7 +53,7 @@ struct ReceiptReviewView: View {
                 }
                 .buttonStyle(KiraProminentButtonStyle())
                 .disabled(extraction.items.isEmpty)
-                Button("Enter Items Myself Instead", action: onEnterManually)
+                Button("Type the Amounts Instead", action: onEnterManually)
                     .font(.footnote)
             }
             .padding(.horizontal, Theme.Spacing.l)
@@ -109,7 +109,7 @@ struct ReceiptReviewView: View {
                 Text("\(extraction.items.count) \(extraction.items.count == 1 ? "item" : "items")")
                     .font(.headline)
                 Spacer()
-                Text(SplitTotalsEditorSheet.currencyName(currency))
+                Text(Self.currencyName(currency))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -193,6 +193,11 @@ struct ReceiptReviewView: View {
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
+    }
+
+    static func currencyName(_ code: String) -> String {
+        let name = Locale(identifier: "en_SG").localizedString(forCurrencyCode: code) ?? code
+        return "\(code) – \(name)"
     }
 
     private func symbol(for kind: ReceiptLine.Kind) -> String {

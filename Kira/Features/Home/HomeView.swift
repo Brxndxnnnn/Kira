@@ -72,10 +72,20 @@ struct HomeView: View {
             .kiraAnimation(value: showsCaughtUp)
             .kiraAnimation(value: expenses.count)
         }
+        .scrollsToTop(on: router.scrollToTopRequests[.home] ?? 0)
         .background(Color.kiraBackground)
         .navigationTitle("Kira")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
         .toolbar {
+            // The wordmark at the leading edge, as Instagram does, in place of the
+            // title. "Kira" stays the title for VoiceOver and the back button.
+            if #available(iOS 26, *) {
+                ToolbarItem(placement: .topBarLeading) { wordmark }
+                    .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarLeading) { wordmark }
+            }
             ToolbarItem(placement: .topBarTrailing) { AddExpenseButton() }
         }
         .sensoryFeedback(.success, trigger: showsCaughtUp) { old, new in !old && new }
@@ -91,6 +101,18 @@ struct HomeView: View {
             ExpenseDetailView(expense: expense)
                 .navigationTransition(.zoom(sourceID: expense.persistentModelID, in: zoom))
         }
+    }
+
+    private var wordmark: some View {
+        Image("KiraWordmark")
+            .resizable()
+            .scaledToFit()
+            // The artwork has room around the letters; this makes the letters
+            // about as tall as a large title.
+            .frame(width: 86, height: 40)
+            .fixedSize()
+            .accessibilityLabel("Kira")
+            .accessibilityAddTraits(.isHeader)
     }
 
     /// Payments missing details plus transfers waiting for a category. A PayLah!

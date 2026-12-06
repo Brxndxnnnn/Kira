@@ -31,6 +31,30 @@ final class AppRouter {
     var homePath: [Expense] = []
     var transactionsPath: [Expense] = []
     var settingsPath: [SettingsRoute] = []
+    /// Bumped when a tab's list should scroll to the top.
+    private(set) var scrollToTopRequests: [AppTab: Int] = [:]
+
+    /// Tapping the tab you're already on, as across iOS: back to the list if
+    /// inside an entry, otherwise up to the top.
+    func reselect(_ tab: AppTab) {
+        switch tab {
+        case .home where !homePath.isEmpty: homePath = []
+        case .transactions where !transactionsPath.isEmpty: transactionsPath = []
+        case .settings where !settingsPath.isEmpty: settingsPath = []
+        default: scrollToTopRequests[tab, default: 0] += 1
+        }
+    }
+
+    /// The tab bar's selection, noticing a tap on the tab already selected.
+    var tabSelection: Binding<AppTab> {
+        Binding(
+            get: { self.tab },
+            set: { newTab in
+                if newTab == self.tab { self.reselect(newTab) }
+                self.tab = newTab
+            }
+        )
+    }
 }
 
 struct RootView: View {
@@ -40,7 +64,7 @@ struct RootView: View {
     var body: some View {
         @Bindable var router = router
 
-        TabView(selection: $router.tab) {
+        TabView(selection: router.tabSelection) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 NavigationStack(path: $router.homePath) { HomeView() }
             }

@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 /// Whether automatic capture appears to be working, judged by the only evidence
-/// Kira has: the most recent payment the Wallet automation delivered. (Kira
+/// Kira has: the most recent payment the shortcut delivered. (Kira
 /// cannot see whether the automation exists in Shortcuts.)
 nonisolated enum CaptureStatus: Equatable, Sendable {
     case notSetUp
@@ -35,12 +35,14 @@ nonisolated enum CaptureStatus: Equatable, Sendable {
         return "Last captured \(ago)"
     }
 
-    /// Fetches only the newest Apple Pay capture.
+    /// Fetches only the newest automatic capture: an Apple Pay tap or a payment
+    /// notification, not an entry added by hand or through Siri.
     @MainActor
     static var latestCaptureDescriptor: FetchDescriptor<Expense> {
-        let source = ExpenseSource.applePay.rawValue
+        let manual = ExpenseSource.manual.rawValue
+        let siri = ExpenseSource.siri.rawValue
         var descriptor = FetchDescriptor<Expense>(
-            predicate: #Predicate { $0.sourceRaw == source },
+            predicate: #Predicate { $0.sourceRaw != manual && $0.sourceRaw != siri },
             sortBy: [SortDescriptor(\.date, order: .reverse)]
         )
         descriptor.fetchLimit = 1

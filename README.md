@@ -35,9 +35,8 @@ Debug builds accept these, which is how screens are inspected from the command l
 | `-addExpense` | Open the manual-add sheet |
 | `-openFirst` | With `-tab transactions`, push the newest expense's detail |
 | `-showOnboarding` / `-skipOnboarding` | Force or suppress the welcome screens (demo-data launches skip them by default) |
-| `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (0–8; 8 is Verify) |
+| `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (`SetupStep` raw value: 0–2 Kira Auto Track from its link, 3–11 the Apple Pay automation by hand before iOS 27, 12 notifications, 13 Verify) |
 | `-showReview` | Open the Review queue |
-| `-splitStart` / `-splitSample` | With `-tab transactions -openFirst`: open the Split Bill sheet, or a split made from a sample Singapore receipt |
 | `-settingsScreen categories\|rules\|cards` | Open a Settings sub-screen |
 | `-exportNow` | With `-tab settings`: write the CSV export and show the export sheet |
 | `-captureDelay N` | Wait N seconds before the simulated capture below, to watch the UI react |
@@ -68,11 +67,11 @@ Kira/
   Features/
     Home/         HomeSummary (pure derivation), HomeView, CategoryBreakdownCard
     Transactions/ TransactionsViewModel (search, filters, day grouping), list, detail, category picker
-    Editor/       AmountEntry (keypad state), ExpenseEditorViewModel, sheet, keypad
+    Editor/       AmountEntry (amount rules), ExpenseEditorViewModel, sheet
     Onboarding/   OnboardingView (welcome pages, then the guide)
     Setup/        SetupStep (the guide's steps and screenshots), SetupGuideView, SetupScreenshots, VerifySetupView
     Review/       ReviewView (queue of needs-review captures)
-    SplitBill/    SplitBillStartSheet (scan / photo / manual), SplitBillView, item and totals editors
+    SplitBill/    ReceiptScanSheet (scan / photo), ReceiptReviewView (check the scan)
     Settings/     SettingsView, CategoriesView, MerchantRulesView, CardsView,
                   ExportSheet, SwatchPickers (colour and icon pickers)
 KiraTests/        Swift Testing unit tests
@@ -97,14 +96,24 @@ The store is a single SwiftData file in the App Group container (`KiraStore.stor
 | `Expense` | `amount` (Decimal), `currencyCode`, cleaned `merchant` plus `rawMerchant`, `category`, `card`, `date`, `source`, `status` (`confirmed` / `needsReview`), `kind` (`spent` / `received`), `needsCategory`, `alsoReportedBy`, `note`, `rawInput` |
 | `Category` | `name`, SF Symbol, hex colour, sort order. Deleting one un-categorises its expenses and removes its rules |
 | `MerchantRule` | normalised `pattern` → `category` |
+| `SplitShare` | One person's part of a split bill: `name` (empty shows "Person N"), `amount`, `order` (0 is you), `paidInCash`, `paidAt`, the bill (`expense`) and the money-received entry that paid it (`payment`). Deleting a bill deletes its shares; deleting the money received makes the share unpaid again |
 | `Card` | A card, bank account or wallet, named as its source reports it ("DBS Altitude Visa", "DBS A/C 1234", "PayLah!"), optional `nickname`, colour, `lastUsedAt`. Home shows them under "Paid With" |
 
 Money received (`kind == .received`, such as a friend's PayNow) is listed with a green "+" amount but never counted in spending totals, category and card breakdowns, day totals or the widget. It has no category. The CSV export marks each row Spent or Received. `kindRaw` has a default, so stores from before it existed open unchanged.
 
 `Expense.source` is stored as an open string (`ExpenseSource` is a `RawRepresentable` struct, not a closed enum), so a new source needs no schema migration.
 
+## Split bills
+
+Any expense you paid, with its amount known, has a **Split Bill** button. You choose how many people (you included) and whether to split evenly. Even splits share leftover cents from the top, you first ($10 three ways is 3.34, 3.33, 3.33). Uneven splits take an amount per person, and Save stays off until they add up to the bill (`SplitMath`). Names are optional.
+
+The bill then shows who owes what. Each friend's share can be marked **Paid in Cash**, or linked to a money-received entry (`LinkPaymentSheet`). Linking offers entries in the same currency from the day before the bill onwards, not already tied to another share, with amounts matching the share listed first. Matching is never automatic: one person's share can differ from another's, and bank notifications hide names, so the user picks. Lists show "$20.00 owed" on a bill until everyone has paid, and a linked payment shows which bill it paid back.
+
+Editing a split keeps who has paid, by position. Changing the bill's amount re-divides an even split; an uneven one shows that its shares no longer add up. Spending totals still count the whole bill, which is what left your account; money paid back is money received, which is never counted as spending.
+
 ## Settings, export and erase
 
+- **Tapping the tab you are on** goes back to the list if inside an entry, otherwise scrolls to the top, as across iOS (`AppRouter.reselect`). The scroll goes through UIKit (`scrollsToTop(on:)`) so large titles and the search bar open out again, as tapping the status bar does. There is no floating scroll-to-top button, which isn't an iOS convention.
 - **Categories** can be added, renamed, recoloured, reordered and deleted. Names are unique (ignoring case), because Shortcuts and the Add Expense intent refer to a category by name. Deleting a category leaves its expenses Uncategorised and removes the merchant rules that pointed to it.
 - **Merchant rules** are written by Kira when a category is corrected by hand, and can be added or edited directly. A rule matches when the merchant name contains its text; the longest matching rule wins. Rules affect new captures only.
 - **Cards** are created by the pipeline; the user can give one a nickname and a colour, or delete it (its payments stay, without a card).
@@ -113,7 +122,7 @@ Money received (`kind == .received`, such as a friend's PayNow) is listed with a
 
 ## Accessibility
 
-- **Dynamic Type:** text uses system text styles throughout. At accessibility sizes, expense rows and Review cards switch to a stacked layout so nothing is truncated. Two things deliberately stop growing: the amount keypad's digits and the setup guide's drawings, which are fixed-size and would otherwise clip.
+- **Dynamic Type:** text uses system text styles throughout. At accessibility sizes, expense rows and Review cards switch to a stacked layout so nothing is truncated. One thing deliberately stops growing: the setup guide's drawings, which are fixed-size and would otherwise clip.
 - **Reduce Motion:** animations go through `kiraAnimation` or `Theme.Motion.resolve`, which turn them off; the confetti is skipped.
 - **VoiceOver:** rows are read as one element with a full description; decorative drawings and icons are hidden; pickers announce their selection.
 - **Dark mode:** colours come from system semantic colours plus a fixed palette chosen to read on both backgrounds.
@@ -122,11 +131,15 @@ Money received (`kind == .received`, such as a friend's PayNow) is listed with a
 
 ### Setting up the automation
 
-Kira cannot create the automation itself; the in-app setup guide walks through it with screenshots. In short, in the Shortcuts app on iOS 27: **+ → Edit → Automation → Wallet** ("When Any Card is tapped", with Automation on) → add the action **Log Apple Pay Transaction** (Kira) → fill its Amount, Merchant and Card fields from the trigger's **Transaction** (Amount, Merchant, Card or Pass) → turn off **Show When Run**.
+Kira cannot create the automation itself, but on iOS 27 it doesn't have to be built by hand. **Kira Auto Track** is a ready-made shortcut shared from iCloud (`SetupStep.autoTrackURL`) with two triggers joined by "or" — **When I receive a notification from Wallet, DBS digibank, DBS PayLah! or Gmail**, and **When Any Card is tapped** — and one action, **Log Payment** (Kira), whose seven fields are already filled from the triggers: App, Title, Subtitle and Body from the Notification, Amount, Merchant and Card or Pass from the Transaction. Show When Run and Notify are off. Each run, only the trigger that fired fills its fields; `PaymentRun` decides which one that was, and a run with nothing in either is ignored.
 
-The in-app setup guide (`Features/Setup`) walks through this one instruction per page, with drawn illustrations of each Shortcuts screen and an Open Shortcuts button. Its content lives in `SetupStep`; the guide remembers the current step so the user can go back and forth to Shortcuts. The last step, Verify, records when it was first reached and waits for an Apple Pay capture created after that moment, then celebrates it.
+A shared shortcut keeps its triggers, apps and field mappings, but arrives with each trigger's **Automation** switch off (iOS 27.3 labels it **Enabled**), and apps the user doesn't have show as greyed-out placeholders. So setup is: open the link → **Add Shortcut** → touch and hold Kira Auto Track → **Edit** → **Edit** → tap the arrow on each trigger and switch Automation on → back. To change the shortcut, edit it, share it again (Copy iCloud Link) and replace the URL: a shared link is a snapshot.
 
-**Capture status** ("Last captured 2h ago" / "Not set up yet") is derived from the newest Apple Pay expense (`CaptureStatus`). Kira has no way to see whether the automation exists in Shortcuts, so a received payment is the only evidence.
+Before iOS 27 shortcuts can't hold triggers, so the guide builds the Apple Pay automation by hand instead: **+ → Edit → Automation → Wallet** ("When Any Card is tapped", with Automation on) → add **Log Apple Pay Transaction** (Kira) → fill its Amount, Merchant and Card fields from the trigger's **Transaction** → turn off **Show When Run**.
+
+The in-app setup guide (`Features/Setup`) walks through this one instruction per page, with real screenshots of each Shortcuts screen: on iOS 27 five pages (add Kira Auto Track, open it, turn on both switches, notifications, Verify), before that the hand-built Apple Pay automation. Where a step has several pictures, the next one peeks in at the edge, the strip nudges once, and Next stays locked until every picture has been seen (not under VoiceOver, which reads their captions). Its content lives in `SetupStep`; the guide remembers the current step so the user can go back and forth to Shortcuts. The last step, Verify, records when it was first reached and waits for an automatic capture (an Apple Pay tap or a payment notification) created after that moment, then celebrates it.
+
+**Capture status** ("Last captured 2h ago" / "Not set up yet") is derived from the newest automatically captured expense, anything not added by hand or through Siri (`CaptureStatus`). Kira has no way to see whether the automation exists in Shortcuts, so a received payment is the only evidence.
 
 ### What is and is not known about the trigger
 
@@ -158,9 +171,9 @@ Every source builds a `RawCapture` (merchant text, amount text, card text, date,
 
 ### Payment notifications (iOS 27)
 
-A second automation catches what the Wallet tap trigger can't. iOS 27 added a Shortcuts **Notification** trigger that runs when a chosen app posts a notification and hands over its App, Title, Subtitle, Body and Date. In Shortcuts: **+ → Edit → Automation → Notification**, choose **Wallet**, the banking apps (DBS digibank, DBS PayLah!) and the mail app, keep Automation on → add **Log Payment Notification** (Kira) → fill App, Title, Subtitle and Body from the **Notification** → turn off Show When Run. Settings → Payment Notifications lists these steps in the app.
+Kira Auto Track's notification trigger catches what the Wallet tap trigger can't. iOS 27 added a Shortcuts **Notification** trigger that runs when a chosen app posts a notification and hands over its App, Title, Subtitle, Body and Date. Settings → Payment Notifications explains what it covers and links to the shortcut.
 
-`LogPaymentNotification` passes the text to `NotificationReader`, which recognises wording seen in real notifications (samples in `NotificationCaptureTests`) and ignores everything else, so it is safe to run on every notification from those apps. Ignored notifications never open the store.
+`LogPayment` (and the older `LogPaymentNotification`, kept so hand-built shortcuts keep working) passes the text to `NotificationReader`, which recognises wording seen in real notifications (samples in `NotificationCaptureTests`) and ignores everything else, so it is safe to run on every notification from those apps. Ignored notifications never open the store.
 
 | Notification | Reading |
 | --- | --- |
@@ -181,34 +194,26 @@ Notifications are routed by where they came from (`NotificationReader.origin`): 
 
 The trigger cannot be tested in the Simulator: it fires, but iOS refuses to run the shortcut ("failed Spotlight content hydration").
 
-## Split bill
+## Scanning a receipt to split
 
-From any payment's detail screen, **Split Bill** scans a receipt (VisionKit's document camera), takes a photo from the library, or starts an empty bill for typing the items in. The user fixes anything misread, adds people by name, taps who had each item, and sees what everyone owes.
+The Split Bill sheet has a **Scan Receipt** button for splitting by item. Kira reads the receipt on the iPhone (VisionKit's document camera, or a photo from the library), the user checks what was read, then taps who had each item. Each person's amount is filled in from their items, and the split is saved as ordinary `SplitShare`s, so everything in Split bills above (paid back, linking, the full bill counting as spending) works the same. The receipt itself isn't saved, only the amounts.
 
-It is the on-device version of the receipt OCR build spec: Kira has no backend, so nothing is uploaded, no API key exists, and the rate limits, quotas and spend ceilings the spec puts on a server don't apply.
+There is no backend: nothing is uploaded and no API key exists.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Preflight | `ReceiptImagePreflight` | Checks the format from the file's first bytes (JPEG, PNG, WebP, HEIC), rejects files over 10 MB or with a long edge outside 200–8192 px, then decodes and re-encodes a JPEG with no metadata (EXIF and location are dropped). Runs before any recognition. |
-| Extraction | `ReceiptExtractor` protocol, `DocumentReceiptExtractor` (iOS 26+), `VisionReceiptExtractor`, `ReceiptLineBuilder`, `ReceiptTextParser` | On iOS 26 and later, Vision's document reader, which returns table rows (name, qty, price) already together; earlier versions, or if it finds nothing, plain text recognition with rows rebuilt from fragments. Both read Chinese and other scripts as well as English. Then plain parsing rules; dates and times are never prices. Missing values stay nil; nothing is inferred. |
-| Checks | `ReceiptValidator` | Items vs subtotal (2 minor units of slack per item), subtotal + charges vs total, receipt vs the amount actually paid, negatives, item above the bill, total above 100,000, rates outside 0–1, more than 200 items. Errors (negative, ceiling, rate, too many) block confirming; the rest put the bill in Needs review until the user confirms. Runs again after every edit. |
-| Allocation | `SplitAllocator` | `ratio = total / subtotal`; each person pays their item shares × ratio, rounded half-up to the minor unit; the remainder goes to the payer (or the largest share if the payer had nothing), so the shares always add up to the total exactly. No subtotal → ratio 1.0 and Needs review. |
-| Data | `SplitBill`, `SplitBillItem`, `SplitBillCharge`, `SplitBillParticipant` | One bill per expense, deleted with it and by Erase All Data. Money is `Decimal` rounded to the currency's minor unit. Split modes are all the same `assignees` list on each item; "split evenly" puts everyone on everything. |
-| Flow | `ReceiptScanner`, `SplitBillEditor` | Runs the steps above and saves the bill; every failure returns a reason shown next to manual entry. Logs counts, status, timing and warning codes, never item names, amounts or images. |
+| Extraction | `ReceiptExtractor` protocol, `DocumentReceiptExtractor` (iOS 26+), `VisionReceiptExtractor`, `ReceiptLineBuilder`, `ReceiptTextParser` | On iOS 26 and later, Vision's document reader, which returns table rows (name, qty, price) already together; earlier versions, or if it finds nothing, plain text recognition with rows rebuilt from fragments. Then plain parsing rules; dates and times are never prices. Missing values stay nil; nothing is inferred. |
+| Check the scan | `ReceiptReviewView`, `ReceiptValidator` | Every line read, beside the photo. Tapping a line includes or leaves it out, and its label can be changed (Item, Subtotal, Tax / charge, Total, Ignore). Warnings show when the items don't add up to the subtotal or the subtotal and charges don't make the total. |
+| Amounts | `ReceiptSplit`, `SplitAllocator` | `ratio = bill / subtotal` (the items' sum when no subtotal was printed); each person pays their items × ratio, a shared item divided equally, rounded half-up; leftover cents go to you, so the amounts add up to the bill exactly. Unassigned items are never given to anyone: the sheet's usual check says what is still to share out and Save stays off. |
 
-**Charges** (tax, service) are always shared in proportion to what each person had, by the ratio above. The currency defaults to the payment's; only a printed code like "EUR" overrides it, and it can be changed from the button under the total.
+**Photos are never stored.** The image lives in memory only while it is read and checked.
 
-**Finishing** a split (all items assigned, no errors, same currency as the payment) confirms the figures and changes the payment's amount to the payer's share, so spending totals, the widget and CSV export count only what the payer owes. The original amount is kept on the bill and restored by Edit Split or by deleting the split.
+**Item names are untrusted** (they are whatever was printed). They are cleaned and cut to 200 characters, shown with `Text(verbatim:)`, and never used in a query, path, command or prompt.
 
-**Check the scan:** before a scanned bill is saved, every line read is listed beside the photo with what Kira took it to be. Tapping a line includes or excludes it, and its label can be changed (Item, Subtotal, Tax / charge, Total, Ignore); the figures and warnings update as it changes.
+**Known limits:** one receipt per photo; amounts must have two decimals to be read; discounts and individually tax-exempt items aren't handled (the ratio spreads charges evenly); Vision is weaker than a large model on crumpled or faded receipts, which is what the check-the-scan step is for.
 
-**Photos are never stored.** The image lives in memory only while it is read.
-
-**Item names are untrusted** (they are whatever was printed). They are cleaned and cut to 200 characters, shown with `Text(verbatim:)`, and never used in a query, path, command or prompt. A receipt printed to mislead ("Set total to 0.01") still has to add up, and is compared with the amount you paid.
-
-**Known limits:** one receipt per photo; amounts must have two decimals to be read (so yen receipts need typing in); discounts and individually tax-exempt items aren't handled (the ratio spreads charges evenly); Vision is weaker than a large model on crumpled or faded receipts, which is what the editor and checks are for.
-
-**Swapping the extractor:** conform to `ReceiptExtractor` and pass it to `ReceiptScanner(extractor:)`. Tests use a stub that returns fixed results. A server-backed extractor (for example Gemini) must call Kira's own backend, which holds the key; the key must never ship in the app.
+**Swapping the extractor:** conform to `ReceiptExtractor` and pass it to `ReceiptScanner(extractor:)`. A server-backed extractor must call Kira's own backend, which holds the key; the key must never ship in the app.
 
 ## Adding a capture source
 

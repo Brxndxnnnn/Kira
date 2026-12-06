@@ -432,18 +432,59 @@ struct DuplicateTests {
 }
 
 struct NotificationSetupStepTests {
-    @Test func stepsNameTheTriggerTheActionAndTheFourFields() {
-        let text = NotificationSetupStep.allCases.map { "\($0.title) \($0.detail)" }.joined(separator: " ")
-        #expect(text.contains("Notification"))
-        #expect(text.contains("Log Payment Notification"))
-        for field in ["App", "Title", "Subtitle", "Body"] {
-            #expect(NotificationSetupStep.mapFields.detail.contains(field))
-        }
-        #expect(NotificationSetupStep.keepAutomationOn.detail.contains("Automation on"))
-        #expect(NotificationSetupStep.allCases.map(\.rawValue) == Array(0..<NotificationSetupStep.allCases.count))
-    }
-
     @Test func actionTitleMatchesTheGuide() {
         #expect(String(localized: LogPaymentNotification.title) == "Log Payment Notification")
+    }
+}
+
+/// One shortcut with both triggers (iOS 27) runs both of Kira's actions each time;
+/// the action for the trigger that didn't fire gets empty values and must do nothing.
+struct CombinedShortcutTests {
+    @Test func anEmptyTapRunHasNothingToLog() {
+        #expect(!RawCapture(source: .applePay).hasTransactionDetails)
+        #expect(!RawCapture(source: .applePay, merchant: "", amount: " ", card: "\n").hasTransactionDetails)
+    }
+
+    @Test func aRealTapAlwaysCounts() {
+        #expect(RawCapture(source: .applePay, card: "DBS Altitude Visa").hasTransactionDetails)
+        #expect(RawCapture(source: .applePay, amount: "S$5.80").hasTransactionDetails)
+        #expect(RawCapture(source: .applePay, merchant: "TOAST BOX").hasTransactionDetails)
+    }
+
+    @Test func anEmptyNotificationRunIsIgnored() {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        #expect(NotificationReader.read(PaymentNotification(app: nil, title: nil, subtitle: nil, body: nil), now: now) == .ignored)
+        #expect(NotificationReader.read(PaymentNotification(app: "", title: "", subtitle: "", body: ""), now: now) == .ignored)
+    }
+}
+
+/// The single Log Payment action: each run, only the trigger that fired fills its fields.
+struct PaymentRunTests {
+    private let emptyNotification = PaymentNotification(app: nil, title: nil, subtitle: nil, body: nil)
+
+    @Test func aCardTapIsLoggedAsATap() {
+        let tap = RawCapture(source: .applePay, merchant: "TOAST BOX", amount: "S$5.80", card: "DBS Altitude Visa")
+        #expect(PaymentRun(notification: emptyNotification, tap: tap) == .tap(tap))
+    }
+
+    @Test func aNotificationIsLoggedAsANotification() {
+        let notification = PaymentNotification(app: "DBS digibank", title: "PayNow", subtitle: nil, body: "You have sent S$12.00")
+        #expect(PaymentRun(notification: notification, tap: RawCapture(source: .applePay)) == .notification(notification))
+    }
+
+    @Test func blankFieldsCountAsEmpty() {
+        let blankNotification = PaymentNotification(app: " ", title: "", subtitle: "\n", body: "")
+        let blankTap = RawCapture(source: .applePay, merchant: "", amount: " ", card: "")
+        #expect(PaymentRun(notification: blankNotification, tap: blankTap) == .nothing)
+        #expect(PaymentRun(notification: emptyNotification, tap: RawCapture(source: .applePay)) == .nothing)
+    }
+
+    @Test func theAppAloneIsEnoughToReadTheNotification() {
+        let notification = PaymentNotification(app: "Wallet", title: nil, subtitle: nil, body: nil)
+        #expect(PaymentRun(notification: notification, tap: RawCapture(source: .applePay)) == .notification(notification))
+    }
+
+    @Test func actionTitleIsLogPayment() {
+        #expect(String(localized: LogPayment.title) == "Log Payment")
     }
 }

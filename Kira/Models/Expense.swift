@@ -93,10 +93,14 @@ final class Expense {
     /// Each entry absorbs at most one such report, so two equal payments a minute
     /// apart are never merged into one.
     var alsoReportedBy: String?
-
-    /// The receipt split for this payment, if the user made one. Deleted with it.
-    @Relationship(deleteRule: .cascade, inverse: \SplitBill.expense)
-    var splitBill: SplitBill?
+    /// The people this bill is split between, yours first. Empty when not split.
+    @Relationship(deleteRule: .cascade, inverse: \SplitShare.expense)
+    var splitShares: [SplitShare] = []
+    /// Whether the split divides the bill evenly, so a changed amount re-divides it.
+    var splitIsEven: Bool = true
+    /// For money received: the split shares this payment paid back.
+    @Relationship(deleteRule: .nullify, inverse: \SplitShare.payment)
+    var paysBack: [SplitShare] = []
 
     init(
         amount: Decimal,

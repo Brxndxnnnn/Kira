@@ -10,7 +10,9 @@
 #       --wifiBars 3 --cellularMode active --cellularBars 4
 #   xcrun simctl io booted screenshot <folder>/<name>.png
 #
-# The file names below say which screen each one is. The guide crops each image and draws the
+# The file names below say which screen each one is: k01–k06 add Kira Auto Track from its iCloud
+# link and turn on its two triggers (iOS 27 and later); 00–13 build the Apple Pay (Wallet)
+# automation by hand, for earlier iOS versions. The guide crops each image and draws the
 # highlight itself (SetupStep.screenshots), so a re-capture on another device size only needs
 # those rectangles checked, not new images edited by hand.
 set -eu
@@ -34,10 +36,18 @@ for pair in \
     09-pick-transaction:SetupTransaction \
     10-transaction-properties:SetupTransactionProperty \
     11-fields-mapped:SetupFieldsMapped \
-    13-show-when-run-off:SetupShowWhenRun
+    13-show-when-run-off:SetupShowWhenRun \
+    k01-add-shortcut:SetupLinkAdd \
+    k02-edit-menu:SetupLinkEditMenu \
+    k03-edit-again:SetupLinkEdit \
+    k04-both-off:SetupLinkTriggersOff \
+    k05-first-on:SetupLinkFirstOn \
+    k06-both-on:SetupLinkBothOn
 do
     raw=${pair%%:*}
     asset=${pair##*:}
+    # Only the screens in this folder are replaced, so one set can be re-captured alone.
+    [ -f "$src/$raw.png" ] || continue
     set="$dest/$asset.imageset"
     mkdir -p "$set"
     rm -f "$set"/*.jpg

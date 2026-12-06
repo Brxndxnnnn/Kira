@@ -14,9 +14,11 @@ struct VerifySetupView: View {
     init(startedAt: Date, onBack: @escaping () -> Void, onFinish: @escaping () -> Void) {
         self.onBack = onBack
         self.onFinish = onFinish
-        let source = ExpenseSource.applePay.rawValue
+        // Anything the shortcut logged: an Apple Pay tap or a payment notification.
+        let manual = ExpenseSource.manual.rawValue
+        let siri = ExpenseSource.siri.rawValue
         _captures = Query(
-            filter: #Predicate<Expense> { $0.sourceRaw == source && $0.createdAt >= startedAt },
+            filter: #Predicate<Expense> { $0.sourceRaw != manual && $0.sourceRaw != siri && $0.createdAt >= startedAt },
             sort: \Expense.createdAt
         )
     }
@@ -108,7 +110,7 @@ struct VerifySetupView: View {
                     .font(.largeTitle.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
                 Text(expense.needsReview
-                    ? "Kira received the payment, but some details were missing. Check that Merchant, Amount and Card in your automation are each filled in from the Wallet trigger's Transaction (Merchant, Amount and Card or Pass)."
+                    ? "Kira received the payment, but some details were missing. It's waiting in Review for you to fill in. The setup works."
                     : "Your first payment was logged automatically. From now on, just pay.")
                     .font(.body)
                     .foregroundStyle(.secondary)

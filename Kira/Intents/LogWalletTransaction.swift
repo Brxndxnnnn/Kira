@@ -46,6 +46,10 @@ struct LogWalletTransaction: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let capture = RawCapture(source: .applePay, merchant: merchant, amount: amount, card: card)
+        // The notification trigger fired, not a tap: nothing to log here.
+        guard capture.hasTransactionDetails else {
+            return .result(dialog: "\(CaptureCoordinator.ignoredDialog)")
+        }
         let dialog = await CaptureCoordinator.handle(capture)
         return .result(dialog: "\(dialog)")
     }

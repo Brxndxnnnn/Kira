@@ -105,6 +105,7 @@ struct TransactionsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollsToTop(on: router.scrollToTopRequests[.transactions] ?? 0)
         .listSectionSpacing(Theme.Spacing.m)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)

@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// Fast entry sheet: big amount, keypad, and just enough detail.
+/// Fast entry sheet: big amount typed on the number pad, and just enough detail.
 /// With `editing` set it edits that expense instead of creating one.
 struct ExpenseEditorSheet: View {
     @Environment(\.modelContext) private var context
@@ -15,11 +15,15 @@ struct ExpenseEditorSheet: View {
     @State private var rejectedKeyCount = 0
     @State private var savedCount = 0
     @FocusState private var focusedField: Field?
+    /// What the amount field holds; kept in step with `model.entry`, which decides what's allowed.
+    @State private var amountText: String
 
-    private enum Field { case merchant, note }
+    private enum Field { case amount, merchant, note }
 
     init(editing: Expense? = nil) {
-        _model = State(initialValue: ExpenseEditorViewModel(editing: editing))
+        let model = ExpenseEditorViewModel(editing: editing)
+        _model = State(initialValue: model)
+        _amountText = State(initialValue: model.entry.text)
     }
 
     var body: some View {
@@ -39,19 +43,15 @@ struct ExpenseEditorSheet: View {
                 .scrollDismissesKeyboard(.interactively)
                 .scrollBounceBehavior(.basedOnSize)
 
-                if focusedField == nil {
-                    VStack(spacing: Theme.Spacing.m) {
-                        AmountKeypad(entry: $model.entry) { rejectedKeyCount += 1 }
-                        Button(model.isEditing ? "Save Changes" : "Add Expense", action: save)
-                            .buttonStyle(KiraProminentButtonStyle())
-                            .disabled(!model.canSave)
-                    }
+                // Rides on top of the keyboard, so an amount can be typed and saved
+                // without closing it.
+                Button(model.isEditing ? "Save Changes" : "Add Expense", action: save)
+                    .buttonStyle(KiraProminentButtonStyle())
+                    .disabled(!model.canSave)
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.m)
                     .padding(.bottom, Theme.Spacing.s)
                     .background(.bar)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
             }
             .background(Color.kiraBackground)
             .kiraAnimation(value: focusedField)
@@ -69,6 +69,19 @@ struct ExpenseEditorSheet: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .onAppear {
+            // A new expense starts with its amount; an edit waits for a tap.
+            if !model.isEditing { focusedField = .amount }
+        }
+        .onChange(of: amountText) { _, typed in
+            if model.entry.replace(with: typed) {
+                // "05" is "5": show what was kept.
+                if amountText != model.entry.text { amountText = model.entry.text }
+            } else {
+                rejectedKeyCount += 1
+                amountText = model.entry.text
+            }
+        }
         .sensoryFeedback(.error, trigger: rejectedKeyCount)
         .sensoryFeedback(.success, trigger: savedCount)
     }
@@ -87,8 +100,20 @@ struct ExpenseEditorSheet: View {
             .padding(.vertical, Theme.Spacing.xs)
             .modifier(ShakeEffect(shakes: reduceMotion ? 0 : CGFloat(rejectedKeyCount)))
             .animation(reduceMotion ? nil : .linear(duration: 0.3), value: rejectedKeyCount)
-            .accessibilityLabel("Amount")
-            .accessibilityValue(Money.format(model.entry.value, currency: model.currencyCode))
+            .accessibilityHidden(true)
+            .overlay {
+                // The field itself is invisible: the formatted amount above is what
+                // shows. It covers the amount, so tapping the amount types into it.
+                TextField("", text: $amountText)
+                    .keyboardType(.decimalPad)
+                    .focused($focusedField, equals: .amount)
+                    .foregroundStyle(.clear)
+                    .tint(.clear)
+                    .multilineTextAlignment(.center)
+                    .font(.heroAmount(size: 60))
+                    .accessibilityLabel("Amount")
+                    .accessibilityValue(Money.format(model.entry.value, currency: model.currencyCode))
+            }
     }
 
     private var detailsCard: some View {

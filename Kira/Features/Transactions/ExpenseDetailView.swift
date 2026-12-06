@@ -11,10 +11,9 @@ struct ExpenseDetailView: View {
     @State private var isEditing = false
     @State private var isPickingCategory = false
     @State private var isConfirmingDelete = false
+    @State private var isSplitting = false
     @State private var confirmCount = 0
     @State private var deleteCount = 0
-    @State private var isStartingSplit = false
-    @State private var isShowingSplit = false
 
     var body: some View {
         ScrollView {
@@ -53,9 +52,16 @@ struct ExpenseDetailView: View {
                     }
                 }
 
-                // Only money spent with a known amount can be split.
-                if !expense.isReceived && !amountUnknown {
-                    splitCard
+                if expense.isSplit {
+                    SplitCard(expense: expense) { isSplitting = true }
+                        .transition(.scale(scale: 0.95).combined(with: .opacity))
+                } else if canSplit {
+                    Button("Split Bill", systemImage: "person.2.fill") { isSplitting = true }
+                        .buttonStyle(SplitButtonStyle())
+                }
+
+                if !expense.paysBack.isEmpty {
+                    paysBackCard
                 }
 
                 if !expense.note.isEmpty {
@@ -83,16 +89,12 @@ struct ExpenseDetailView: View {
                 Button("Edit") { isEditing = true }
             }
         }
+        .sheet(isPresented: $isSplitting) {
+            SplitBillSheet(expense: expense)
+        }
+        .kiraAnimation(value: expense.splitShares.count)
         .sheet(isPresented: $isEditing) {
             ExpenseEditorSheet(editing: expense)
-        }
-        .sheet(isPresented: $isStartingSplit) {
-            SplitBillStartSheet(expense: expense) { _ in isShowingSplit = true }
-        }
-        .navigationDestination(isPresented: $isShowingSplit) {
-            if let bill = expense.splitBill {
-                SplitBillView(bill: bill)
-            }
         }
         .sheet(isPresented: $isPickingCategory) {
             CategoryPickerSheet(selected: expense.category) { category in
@@ -108,7 +110,6 @@ struct ExpenseDetailView: View {
         } message: {
             Text("This can't be undone.")
         }
-        .onAppear(perform: applyDebugLaunchOptions)
         .sensoryFeedback(.success, trigger: confirmCount)
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
     }
@@ -161,18 +162,44 @@ struct ExpenseDetailView: View {
                 .buttonStyle(PressableStyle())
                 .accessibilityHint("Edits this entry")
             }
-
-            if let bill = expense.splitBill, bill.isFinished, let original = bill.originalPaidAmount {
-                Text("Your share of \(Money.format(original, currency: expense.currencyCode)) paid")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Theme.Spacing.l)
     }
 
     private var amountUnknown: Bool { expense.needsReview && expense.amount == 0 }
+
+    /// Only a bill you paid, with its amount known, can be split.
+    private var canSplit: Bool { !expense.isReceived && expense.amount > 0 && !expense.needsReview }
+
+    /// On money received: which split bill it paid back.
+    private var paysBackCard: some View {
+        KiraCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                Label("Paying you back", systemImage: "link")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.tint)
+                ForEach(expense.paysBack) { share in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(share.expense?.displayMerchant ?? "A split bill")
+                                .font(.body.weight(.medium))
+                            Text("\(share.displayName)'s share · \(Money.format(share.amount))")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Unlink") {
+                            withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion)) {
+                                ExpenseEditor.markUnpaid(share, in: context)
+                            }
+                        }
+                        .font(.subheadline.weight(.medium))
+                    }
+                }
+            }
+        }
+    }
 
     private var reviewCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
@@ -196,60 +223,6 @@ struct ExpenseDetailView: View {
         }
         .padding(Theme.Spacing.l)
         .background(.orange.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
-    }
-
-    private var splitLabel: String {
-        guard let bill = expense.splitBill else { return "Split Bill" }
-        return bill.isFinished ? "Split Done" : "View Split"
-    }
-
-    private var splitCard: some View {
-        Button {
-            if expense.splitBill == nil { isStartingSplit = true } else { isShowingSplit = true }
-        } label: {
-            KiraCard(padding: 0) {
-                DetailRow(label: splitLabel, symbol: expense.splitBill?.isFinished == true ? "checkmark.circle.fill" : "person.2.fill") {
-                    HStack(spacing: 6) {
-                        if let bill = expense.splitBill {
-                            Text("\(bill.participants.count) \(bill.participants.count == 1 ? "person" : "people")")
-                        } else {
-                            Text("Scan a receipt")
-                        }
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-            }
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityHint(expense.splitBill == nil ? "Splits this payment between people" : "Shows who owes what")
-    }
-
-    /// With `-openFirst`: `-splitStart` opens the split sheet, and `-splitSample`
-    /// opens a split made from a sample Singapore receipt. Debug only.
-    private func applyDebugLaunchOptions() {
-        #if DEBUG
-        let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("-splitStart"), expense.splitBill == nil {
-            isStartingSplit = true
-        } else if arguments.contains("-splitSample") {
-            if expense.splitBill == nil {
-                let lines = [
-                    "KOPI CORNER PTE LTD", "Laksa  6.50", "2 x Kopi  1.80  3.60", "Kaya Toast Set  4.20",
-                    "Subtotal  14.30", "Service Charge 10%  1.43", "GST 9%  1.42", "Total  S$17.15",
-                ]
-                let bill = SplitBillEditor.makeBill(for: expense, from: ReceiptTextParser.parse(lines: lines), in: context)
-                if let friend = SplitBillEditor.addParticipant(named: "Wei Ling", to: bill, in: context), let me = bill.creator {
-                    let items = bill.sortedItems
-                    SplitBillEditor.setAssignees([me], for: items[0], in: context)
-                    SplitBillEditor.setAssignees([me, friend], for: items[1], in: context)
-                }
-                SplitBillEditor.addParticipant(named: "Arjun", to: bill, in: context)
-            }
-            isShowingSplit = true
-        }
-        #endif
     }
 
     private var categoryQuestionCard: some View {
@@ -289,6 +262,19 @@ struct ExpenseDetailView: View {
                     .textSelection(.enabled)
             }
         }
+    }
+}
+
+private struct SplitButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(.tint)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(.tint.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(Theme.Motion.snappy, value: configuration.isPressed)
     }
 }
 

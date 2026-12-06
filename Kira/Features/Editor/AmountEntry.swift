@@ -1,6 +1,6 @@
 import Foundation
 
-/// The digits typed on the amount keypad. Keeps exactly what the user typed
+/// The amount as typed on the number pad. Keeps exactly what the user typed
 /// (so "12." and "12.5" display as typed) and converts to `Decimal` without
 /// ever passing through floating point.
 nonisolated struct AmountEntry: Equatable, Sendable {
@@ -53,6 +53,26 @@ nonisolated struct AmountEntry: Equatable, Sendable {
     mutating func appendDecimalSeparator() -> Bool {
         guard !text.contains(".") else { return false }
         text = text.isEmpty ? "0." : text + "."
+        return true
+    }
+
+    /// Takes the whole text of the amount field, as the system keyboard edits it,
+    /// with the same rules as typing it key by key. A comma counts as the decimal
+    /// point, for keyboards that show one. Returns false, changing nothing, when
+    /// the text breaks a rule (a second point, a third decimal, a letter).
+    @discardableResult
+    mutating func replace(with typed: String) -> Bool {
+        var next = AmountEntry()
+        for character in typed {
+            if character == "." || character == "," {
+                guard next.appendDecimalSeparator() else { return false }
+            } else if character.isASCII, let digit = character.wholeNumberValue {
+                guard next.append(digit: digit) else { return false }
+            } else {
+                return false
+            }
+        }
+        self = next
         return true
     }
 

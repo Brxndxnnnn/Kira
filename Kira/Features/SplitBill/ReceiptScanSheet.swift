@@ -1,17 +1,16 @@
 import PhotosUI
-import SwiftData
 import SwiftUI
 import VisionKit
 
-/// First step of splitting a payment: scan a receipt, pick a photo of one, or
-/// type the items in. Any failure keeps the user here with the reason and the
-/// manual option, never a half-read bill presented as finished.
-struct SplitBillStartSheet: View {
-    let expense: Expense
+/// Reads a receipt for the Split Bill sheet: scan it or pick a photo, then
+/// check what was read. Hands back the checked receipt; saves nothing. Any
+/// failure keeps the user here with the reason, never a half-read receipt.
+struct ReceiptScanSheet: View {
+    /// The payment's currency, used unless the receipt printed a currency code.
+    let currencyCode: String
     var scanner = ReceiptScanner()
-    var onCreated: (SplitBill) -> Void
+    var onRead: (RawExtraction) -> Void
 
-    @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
     @State private var isShowingCamera = false
@@ -41,9 +40,9 @@ struct SplitBillStartSheet: View {
                             .font(.system(size: 44, weight: .medium))
                             .foregroundStyle(.tint)
                             .accessibilityHidden(true)
-                        Text("Split this bill")
+                        Text("Scan the receipt")
                             .font(.title2.weight(.semibold))
-                        Text("Kira reads the items from the receipt on your iPhone. The photo isn't saved or sent anywhere.")
+                        Text("Kira reads the items on your iPhone, then you tap who had each one. The photo isn't saved or sent anywhere.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -78,9 +77,6 @@ struct SplitBillStartSheet: View {
                             .buttonStyle(.bordered)
                             .controlSize(.large)
 
-                            Button("Enter Items Myself", systemImage: "square.and.pencil", action: startManually)
-                                .buttonStyle(.borderless)
-                                .padding(.top, Theme.Spacing.xs)
                         }
                     }
                 }
@@ -112,9 +108,9 @@ struct SplitBillStartSheet: View {
             }
             .navigationDestination(item: $draft) { draft in
                 ReceiptReviewView(
-                    extraction: draft.extraction, image: draft.image, paymentCurrency: expense.currencyCode,
-                    onUse: { confirmed in finish(with: scanner.save(confirmed, for: expense, in: context)) },
-                    onEnterManually: startManually
+                    extraction: draft.extraction, image: draft.image, paymentCurrency: currencyCode,
+                    onUse: finish,
+                    onEnterManually: { dismiss() }
                 )
             }
             .interactiveDismissDisabled(isReading || draft != nil)
@@ -131,7 +127,7 @@ struct SplitBillStartSheet: View {
             case .read(let extraction, let image):
                 if extraction.lines.isEmpty {
                     // An extractor that doesn't work line by line has nothing to check here.
-                    finish(with: scanner.save(extraction, for: expense, in: context))
+                    finish(extraction)
                 } else {
                     draft = ScanDraft(extraction: extraction, image: image)
                 }
@@ -141,13 +137,14 @@ struct SplitBillStartSheet: View {
         }
     }
 
-    private func startManually() {
-        finish(with: SplitBillEditor.makeBill(for: expense, in: context))
-    }
-
-    private func finish(with bill: SplitBill) {
+    private func finish(_ extraction: RawExtraction) {
+        guard !extraction.sanitized().items.isEmpty else {
+            problem = "Kira didn't find any items with prices on that receipt. Try a sharper photo, or type the amounts instead."
+            draft = nil
+            return
+        }
+        onRead(extraction)
         dismiss()
-        onCreated(bill)
     }
 }
 

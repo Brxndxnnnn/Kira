@@ -19,6 +19,8 @@ struct SettingsView: View {
     @State private var notificationsEnabled = AppSettings.confirmationNotificationsEnabled
     @State private var liveActivityEnabled = AppSettings.liveActivityEnabled
     @State private var notificationsDenied = false
+    @AppStorage(AppSettings.Key.appearance, store: KiraShared.defaults)
+    private var appearance: AppSettings.Appearance = .system
 
     var body: some View {
         List {
@@ -113,6 +115,21 @@ struct SettingsView: View {
             }
 
             Section {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(AppSettings.Appearance.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            } header: {
+                Text("Appearance")
+            } footer: {
+                Text("System follows your iPhone's Light or Dark setting.")
+            }
+
+            Section {
                 Button {
                     do {
                         export = try CSVExporter.export(from: context)
@@ -150,6 +167,7 @@ struct SettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .scrollsToTop(on: router.scrollToTopRequests[.settings] ?? 0)
         .background(Color.kiraBackground)
         .navigationTitle("Settings")
         .navigationDestination(for: SettingsRoute.self) { route in
