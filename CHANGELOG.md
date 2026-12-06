@@ -6,6 +6,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- Split Bill on any expense: split evenly or by amount per person, then mark each friend as paid in cash or link the PayNow or PayLah! payment they sent you. Lists show how much is still owed.
 - Logs PayNow and PayLah! transfers, and Apple Pay checkouts online and in apps, from their notifications (iOS 27). Set it up in Settings → Payment Notifications.
 - Money received, such as a friend paying you back by PayNow or PayLah!, is logged with a green "+" amount. It is never counted as spending.
 - A PayLah! transfer you send is logged as a reminder waiting in Review for its amount, because PayLah! only emails these and the email's notification doesn't show the amount.

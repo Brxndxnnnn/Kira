@@ -95,11 +95,20 @@ The store is a single SwiftData file in the App Group container (`KiraStore.stor
 | `Expense` | `amount` (Decimal), `currencyCode`, cleaned `merchant` plus `rawMerchant`, `category`, `card`, `date`, `source`, `status` (`confirmed` / `needsReview`), `kind` (`spent` / `received`), `needsCategory`, `alsoReportedBy`, `note`, `rawInput` |
 | `Category` | `name`, SF Symbol, hex colour, sort order. Deleting one un-categorises its expenses and removes its rules |
 | `MerchantRule` | normalised `pattern` → `category` |
+| `SplitShare` | One person's part of a split bill: `name` (empty shows "Person N"), `amount`, `order` (0 is you), `paidInCash`, `paidAt`, the bill (`expense`) and the money-received entry that paid it (`payment`). Deleting a bill deletes its shares; deleting the money received makes the share unpaid again |
 | `Card` | A card, bank account or wallet, named as its source reports it ("DBS Altitude Visa", "DBS A/C 1234", "PayLah!"), optional `nickname`, colour, `lastUsedAt`. Home shows them under "Paid With" |
 
 Money received (`kind == .received`, such as a friend's PayNow) is listed with a green "+" amount but never counted in spending totals, category and card breakdowns, day totals or the widget. It has no category. The CSV export marks each row Spent or Received. `kindRaw` has a default, so stores from before it existed open unchanged.
 
 `Expense.source` is stored as an open string (`ExpenseSource` is a `RawRepresentable` struct, not a closed enum), so a new source needs no schema migration.
+
+## Split bills
+
+Any expense you paid, with its amount known, has a **Split Bill** button. You choose how many people (you included) and whether to split evenly. Even splits share leftover cents from the top, you first ($10 three ways is 3.34, 3.33, 3.33). Uneven splits take an amount per person, and Save stays off until they add up to the bill (`SplitMath`). Names are optional.
+
+The bill then shows who owes what. Each friend's share can be marked **Paid in Cash**, or linked to a money-received entry (`LinkPaymentSheet`). Linking offers entries in the same currency from the day before the bill onwards, not already tied to another share, with amounts matching the share listed first. Matching is never automatic: one person's share can differ from another's, and bank notifications hide names, so the user picks. Lists show "$20.00 owed" on a bill until everyone has paid, and a linked payment shows which bill it paid back.
+
+Editing a split keeps who has paid, by position. Changing the bill's amount re-divides an even split; an uneven one shows that its shares no longer add up. Spending totals still count the whole bill, which is what left your account; money paid back is money received, which is never counted as spending.
 
 ## Settings, export and erase
 

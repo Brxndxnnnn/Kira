@@ -10,7 +10,7 @@ enum KiraStore {
     private nonisolated static let log = Logger(subsystem: "app.kira.Kira", category: "store")
 
     static var schema: Schema {
-        Schema([Expense.self, Category.self, MerchantRule.self, Card.self])
+        Schema([Expense.self, Category.self, MerchantRule.self, Card.self, SplitShare.self])
     }
 
     /// Opened once per process and reused by the UI and by App Intents.
