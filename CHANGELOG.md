@@ -20,6 +20,9 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Changed
 
+- New app icon: a chrome K on black, with dark and tinted versions for iOS's Home Screen styles.
+- The amount in Add Expense is typed on the iPhone's own number pad instead of a large keypad that took half the screen. Add Expense sits just above the keyboard.
+
 - Home shows one "things to check" card instead of a banner each for Review and transfers. It goes through Review, then the transfers, and says "All caught up" when done.
 - Every entry in Review explains in a sentence why it's there. What the capture delivered word for word is folded under "What Kira received".
 - Review's labels all say what to do: "Add the amount", "Add where you paid", "Check the amount".

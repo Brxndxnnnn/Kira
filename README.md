@@ -67,7 +67,7 @@ Kira/
   Features/
     Home/         HomeSummary (pure derivation), HomeView, CategoryBreakdownCard
     Transactions/ TransactionsViewModel (search, filters, day grouping), list, detail, category picker
-    Editor/       AmountEntry (keypad state), ExpenseEditorViewModel, sheet, keypad
+    Editor/       AmountEntry (amount rules), ExpenseEditorViewModel, sheet
     Onboarding/   OnboardingView (welcome pages, then the guide)
     Setup/        SetupStep (the guide's steps and screenshots), SetupGuideView, SetupScreenshots, VerifySetupView
     Review/       ReviewView (queue of needs-review captures)
@@ -111,7 +111,7 @@ Money received (`kind == .received`, such as a friend's PayNow) is listed with a
 
 ## Accessibility
 
-- **Dynamic Type:** text uses system text styles throughout. At accessibility sizes, expense rows and Review cards switch to a stacked layout so nothing is truncated. Two things deliberately stop growing: the amount keypad's digits and the setup guide's drawings, which are fixed-size and would otherwise clip.
+- **Dynamic Type:** text uses system text styles throughout. At accessibility sizes, expense rows and Review cards switch to a stacked layout so nothing is truncated. One thing deliberately stops growing: the setup guide's drawings, which are fixed-size and would otherwise clip.
 - **Reduce Motion:** animations go through `kiraAnimation` or `Theme.Motion.resolve`, which turn them off; the confetti is skipped.
 - **VoiceOver:** rows are read as one element with a full description; decorative drawings and icons are hidden; pickers announce their selection.
 - **Dark mode:** colours come from system semantic colours plus a fixed palette chosen to read on both backgrounds.
