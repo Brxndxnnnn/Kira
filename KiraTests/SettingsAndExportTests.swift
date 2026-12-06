@@ -146,6 +146,7 @@ struct DataEraserTests {
         defaults.set(true, forKey: AppSettings.Key.onboardingCompleted)
         defaults.set(5, forKey: AppSettings.Key.setupGuideStep)
         defaults.set(123.0, forKey: AppSettings.Key.verifyStartedAt)
+        defaults.set(AppSettings.Appearance.dark.rawValue, forKey: AppSettings.Key.appearance)
 
         let journal = CaptureJournal(fileURL: URL.temporaryDirectory.appending(path: "\(UUID().uuidString).jsonl"))
         journal.append(RawCapture(source: .applePay, merchant: "X", amount: "1", card: nil))
@@ -160,6 +161,12 @@ struct DataEraserTests {
         #expect(names == Seeder.defaultCategories.map(\.name))
         #expect(journal.pending().isEmpty)
         for key in AppSettings.Key.all { #expect(defaults.object(forKey: key) == nil) }
+    }
+
+    @Test func appearanceChoices() {
+        #expect(AppSettings.Appearance.allCases.map(\.title) == ["System", "Light", "Dark"])
+        #expect(AppSettings.Appearance(rawValue: "dark") == .dark)
+        #expect(AppSettings.Appearance(rawValue: "sepia") == nil, "anything unknown falls back to System")
     }
 
     @Test func eraseOnAnEmptyStoreIsHarmless() throws {

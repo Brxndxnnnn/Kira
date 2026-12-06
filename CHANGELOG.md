@@ -6,6 +6,8 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- Tap the tab you're on to go back to the list, or to scroll to the top.
+- Settings → Appearance: System, Light or Dark, for Kira alone.
 - Split Bill on any expense: split evenly or by amount per person, then mark each friend as paid in cash or link the PayNow or PayLah! payment they sent you. Lists show how much is still owed.
 - Logs PayNow and PayLah! transfers, and Apple Pay checkouts online and in apps, from their notifications (iOS 27). Set it up in Settings → Payment Notifications.
 - Money received, such as a friend paying you back by PayNow or PayLah!, is logged with a green "+" amount. It is never counted as spending.
@@ -20,6 +22,9 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 - Kira's own card when a "payment logged" notification is expanded.
 
 ### Changed
+
+- New app icon: a chrome K on black, with dark and tinted versions for iOS's Home Screen styles. Home shows the "Kira" wordmark at the top left in place of the title.
+- The amount in Add Expense is typed on the iPhone's own number pad instead of a large keypad that took half the screen. Add Expense sits just above the keyboard.
 
 - Home shows one "things to check" card instead of a banner each for Review and transfers. It goes through Review, then the transfers, and says "All caught up" when done.
 - Every entry in Review explains in a sentence why it's there. What the capture delivered word for word is folded under "What Kira received".
