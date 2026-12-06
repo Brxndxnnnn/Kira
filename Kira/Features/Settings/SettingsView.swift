@@ -124,7 +124,7 @@ struct SettingsView: View {
                     LabeledContent {
                         Text("\(cards.count)")
                     } label: {
-                        Label("Cards", systemImage: "creditcard.fill")
+                        Label("Cards & Accounts", systemImage: "creditcard.fill")
                     }
                 }
             }

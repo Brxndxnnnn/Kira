@@ -22,8 +22,8 @@ extension RawCapture {
             if case .received = reading { kind = ExpenseKind.received.rawValue }
 
         case .transferWithoutAmount(let service, let account):
+            // The entry explains itself (`Expense.reviewExplanation`), so no note.
             self.init(source: Self.source(for: service), merchant: Self.fallbackName(for: service), card: account, date: now)
-            note = "The amount is in \(service)'s email. Add it here."
 
         case .cardPayment(let merchant, let amount, let card):
             self.init(source: .applePayNotification, merchant: merchant, amount: amount, card: card, date: now)

@@ -52,10 +52,18 @@ extension Expense {
     /// Why this entry is waiting for review, in the user's terms.
     var reviewIssues: [String] {
         guard needsReview else { return [] }
+        if isAwaitingAmount { return ["Add the amount"] }
         var issues: [String] = []
         if amount <= 0 { issues.append(amount < 0 ? "Negative amount" : "Amount missing") }
         if merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { issues.append("Merchant missing") }
         return issues.isEmpty ? ["Needs a look"] : issues
+    }
+
+    /// What to tell the user about an entry waiting for review, when Kira knows more
+    /// than "something couldn't be read".
+    var reviewExplanation: String? {
+        guard isAwaitingAmount else { return nil }
+        return "We noticed a \(source.label) transfer, but its notification doesn't say how much. Add the amount from \(source.label)'s email or the app."
     }
 
     /// An entry can be confirmed as-is once it has a real amount; otherwise it must be fixed first.

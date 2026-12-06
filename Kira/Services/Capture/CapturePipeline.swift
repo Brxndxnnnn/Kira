@@ -77,9 +77,12 @@ struct CaptureResult {
 /// guard against duplicates, and fall back to `needsReview` instead of ever
 /// dropping a transaction.
 struct CapturePipeline {
-    /// Two captures with the same card, amount and merchant this close together
-    /// are treated as one payment reported twice.
-    var duplicateWindow: TimeInterval = 60
+    /// Two captures from the same source with the same card, amount and merchant
+    /// this close together are one payment reported twice (an automation firing
+    /// again). Kept short so two real purchases of the same thing a minute apart,
+    /// say two kopis, stay two. Bank notifications carry the bank's own minute, so
+    /// a repeated one has the very same time.
+    var duplicateWindow: TimeInterval = 10
     /// A tap is reported by both the Wallet trigger and Wallet's notification,
     /// which may name the merchant differently and arrive a little apart. The
     /// same amount from the other of the two within this window is that payment.
@@ -112,9 +115,13 @@ struct CapturePipeline {
         }
 
         let kind = capture.kind.flatMap(ExpenseKind.init(rawValue:)) ?? .spent
+        let source = ExpenseSource(rawValue: capture.source)
         let card = try findOrCreateCard(named: cardName, usedAt: capture.date, in: context)
-        // Money received has no spending category.
-        let category = kind == .received ? nil : try resolveCategory(for: capture, merchant: merchant, in: context)
+        // Money received has no spending category. A transfer out is to a person,
+        // and the same person can be paid back for dinner one day and groceries the
+        // next, so Kira asks instead of guessing from the name.
+        let asksForCategory = kind == .spent && source.isTransfer && capture.presetCategoryName == nil
+        let category = kind == .received || asksForCategory ? nil : try resolveCategory(for: capture, merchant: merchant, in: context)
 
         let expense = Expense(
             amount: parsed?.amount ?? 0,
@@ -130,6 +137,7 @@ struct CapturePipeline {
             rawInput: capture.rawInput,
             kind: kind
         )
+        expense.needsCategory = asksForCategory
         context.insert(expense)
         try context.save()
         return CaptureResult(expense: expense, outcome: isComplete ? .logged : .needsReview)
@@ -138,7 +146,12 @@ struct CapturePipeline {
     private func findDuplicate(
         of capture: RawCapture, merchant: String, parsed: ParsedAmount, cardName: String, in context: ModelContext
     ) throws -> Expense? {
-        if let paired = try findApplePayPair(of: capture, parsed: parsed, in: context) { return paired }
+        if let paired = try findApplePayPair(of: capture, parsed: parsed, in: context) {
+            paired.alsoReportedBy = capture.source
+            try context.save()
+            return paired
+        }
+        let kind = capture.kind ?? ExpenseKind.spent.rawValue
         let lower = capture.date.addingTimeInterval(-duplicateWindow)
         let upper = capture.date.addingTimeInterval(duplicateWindow)
         let source = capture.source
@@ -147,13 +160,15 @@ struct CapturePipeline {
         ))
         return candidates.first { candidate in
             candidate.amount == parsed.amount
+                && candidate.kindRaw == kind
                 && candidate.currencyCode == parsed.currencyCode
                 && candidate.merchant.caseInsensitiveCompare(merchant) == .orderedSame
                 && (candidate.card?.name ?? "").caseInsensitiveCompare(cardName) == .orderedSame
         }
     }
 
-    /// The same Apple Pay payment already logged by the other Apple Pay source.
+    /// The same Apple Pay payment already logged by the other Apple Pay source and
+    /// not yet matched to a report from this one. Either may arrive first.
     private func findApplePayPair(of capture: RawCapture, parsed: ParsedAmount, in context: ModelContext) throws -> Expense? {
         let source = ExpenseSource(rawValue: capture.source)
         guard source.applePayFamily else { return nil }
@@ -163,7 +178,9 @@ struct CapturePipeline {
         let candidates = try context.fetch(FetchDescriptor<Expense>(
             predicate: #Predicate { $0.date >= lower && $0.date <= upper && $0.sourceRaw == other }
         ))
-        return candidates.first { $0.amount == parsed.amount && $0.currencyCode == parsed.currencyCode }
+        return candidates
+            .filter { $0.alsoReportedBy == nil && $0.amount == parsed.amount && $0.currencyCode == parsed.currencyCode }
+            .min { abs($0.date.timeIntervalSince(capture.date)) < abs($1.date.timeIntervalSince(capture.date)) }
     }
 
     /// Cards are keyed by the name Wallet reports. The first time a name appears a card is created for it.

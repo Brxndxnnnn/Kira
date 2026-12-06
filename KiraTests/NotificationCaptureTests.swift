@@ -201,8 +201,56 @@ struct NotificationPipelineTests {
         #expect(result.outcome == .needsReview)
         #expect(result.expense.merchant == RawCapture.payLahTransferName)
         #expect(result.expense.amount == 0)
-        #expect(result.expense.reviewIssues == ["Amount missing"])
-        #expect(CaptureNotifier.message(for: result)?.title == "PayLah! transfer sent")
+        #expect(result.expense.isAwaitingAmount)
+        #expect(result.expense.reviewIssues == ["Add the amount"])
+        #expect(result.expense.reviewExplanation?.contains("We noticed a PayLah! transfer") == true)
+        #expect(result.expense.note.isEmpty)
+        #expect(CaptureNotifier.message(for: result)?.title == "You sent money with PayLah!")
+    }
+
+    @Test func transfersOutAskWhatTheyWereFor() throws {
+        let context = try TestSupport.makeContext()
+        let food = try TestSupport.category("Food & Drink", in: context)
+        // Even a payee Kira has a rule for is asked about: a person isn't one kind of spending.
+        context.insert(MerchantRule(pattern: MerchantRule.normalize("Tan Ah Kow"), category: food))
+        let expense = try #require(try ingest(NotificationSamples.payNowSent, in: context)).expense
+        #expect(expense.needsCategory)
+        #expect(expense.category == nil)
+        #expect(CaptureNotifier.message(for: CaptureResult(expense: expense, outcome: .logged))?.body.contains("What was it for?") == true)
+
+        let rulesBefore = try context.fetchCount(FetchDescriptor<MerchantRule>())
+        ExpenseEditor.setCategory(food, for: expense, in: context)
+        #expect(!expense.needsCategory)
+        #expect(try context.fetchCount(FetchDescriptor<MerchantRule>()) == rulesBefore, "choosing a category for a transfer teaches no rule")
+    }
+
+    /// Once the amount is added, the transfer asks what it was for, like any other.
+    @Test func payLahTransferAsksForACategoryAfterTheAmountIsAdded() throws {
+        let context = try TestSupport.makeContext()
+        let expense = try #require(try ingest(NotificationSamples.payLahSentEmail, in: context)).expense
+        #expect(expense.needsCategory)
+        let editor = ExpenseEditorViewModel(editing: expense)
+        editor.entry.append(digit: 8)
+        editor.save(in: context)
+        #expect(expense.amount == 8)
+        #expect(!expense.needsReview)
+        #expect(!expense.isAwaitingAmount)
+        #expect(expense.needsCategory, "no category was picked in the editor")
+    }
+
+    @Test func leavingATransferUncategorisedStopsTheQuestion() throws {
+        let context = try TestSupport.makeContext()
+        let expense = try #require(try ingest(NotificationSamples.payNowSent, in: context)).expense
+        ExpenseEditor.dismissCategoryQuestion(for: expense, in: context)
+        #expect(!expense.needsCategory)
+        #expect(expense.category == nil)
+    }
+
+    @Test func moneyReceivedAndCardPaymentsDontAsk() throws {
+        let context = try TestSupport.makeContext()
+        #expect(try #require(try ingest(NotificationSamples.payNowReceived, in: context)).expense.needsCategory == false)
+        let tap = try CapturePipeline().ingest(RawCapture(source: .applePay, merchant: "Toast Box", amount: "5.80", date: now), in: context)
+        #expect(!tap.expense.needsCategory)
     }
 
     @Test func ignoredNotificationsSaveNothing() throws {
@@ -263,6 +311,123 @@ struct NotificationPipelineTests {
         let capture = try JSONDecoder().decode(RawCapture.self, from: Data(old.utf8))
         #expect(capture.kind == nil)
         #expect(capture.rawText == nil)
+    }
+}
+
+/// Every way one payment can reach Kira twice, and every way two payments can
+/// look like one.
+@MainActor
+struct DuplicateTests {
+    private let now = NotificationSamples.now
+    private let pipeline = CapturePipeline()
+
+    private func tap(_ amount: String, at offset: TimeInterval) -> RawCapture {
+        RawCapture(source: .applePay, merchant: "KOPI STALL 01", amount: amount, card: "DBS Altitude Visa", date: now.addingTimeInterval(offset))
+    }
+
+    private func alert(_ amount: String, at offset: TimeInterval) -> RawCapture {
+        RawCapture(source: .applePayNotification, merchant: "Kopi Stall", amount: "S$" + amount, card: "DBS Altitude Visa", date: now.addingTimeInterval(offset))
+    }
+
+    private func count(_ context: ModelContext) throws -> Int { try context.fetchCount(FetchDescriptor<Expense>()) }
+
+    @Test func notificationArrivingBeforeTheTriggerIsStillOnePayment() throws {
+        let context = try TestSupport.makeContext()
+        #expect(try pipeline.ingest(alert("1.80", at: 0), in: context).outcome == .logged)
+        #expect(try pipeline.ingest(tap("1.80", at: 30), in: context).outcome == .duplicate)
+        #expect(try count(context) == 1)
+    }
+
+    /// Two kopis a minute apart are two payments, each reported twice.
+    @Test func twoEqualTapsMinutesApartStayTwo() throws {
+        let context = try TestSupport.makeContext()
+        _ = try pipeline.ingest(tap("1.80", at: 0), in: context)
+        _ = try pipeline.ingest(alert("1.80", at: 20), in: context)
+        _ = try pipeline.ingest(tap("1.80", at: 120), in: context)
+        _ = try pipeline.ingest(alert("1.80", at: 140), in: context)
+        #expect(try count(context) == 2)
+    }
+
+    /// Both notifications can arrive before either trigger.
+    @Test func reportsInterleavedStillPairOneToOne() throws {
+        let context = try TestSupport.makeContext()
+        _ = try pipeline.ingest(alert("1.80", at: 0), in: context)
+        _ = try pipeline.ingest(alert("1.80", at: 90), in: context)
+        _ = try pipeline.ingest(tap("1.80", at: 100), in: context)
+        _ = try pipeline.ingest(tap("1.80", at: 110), in: context)
+        #expect(try count(context) == 2)
+    }
+
+    /// The trigger can time out; the notification then stands alone, and the next
+    /// equal payment is still counted.
+    @Test func aMissedTriggerNeverSwallowsTheNextPayment() throws {
+        let context = try TestSupport.makeContext()
+        _ = try pipeline.ingest(alert("1.80", at: 0), in: context)   // first kopi: trigger never ran
+        _ = try pipeline.ingest(tap("1.80", at: 60), in: context)    // second kopi
+        _ = try pipeline.ingest(alert("1.80", at: 70), in: context)  // its notification
+        #expect(try count(context) == 2)
+    }
+
+    @Test func twoEqualTapsHalfAMinuteApartStayTwo() throws {
+        let context = try TestSupport.makeContext()
+        _ = try pipeline.ingest(tap("1.80", at: 0), in: context)
+        #expect(try pipeline.ingest(tap("1.80", at: 30), in: context).outcome == .logged)
+    }
+
+    @Test func reportsFarApartAreSeparatePayments() throws {
+        let context = try TestSupport.makeContext()
+        _ = try pipeline.ingest(tap("1.80", at: 0), in: context)
+        #expect(try pipeline.ingest(alert("1.80", at: 6 * 60), in: context).outcome == .logged)
+    }
+
+    @Test func theSameBankNotificationTwiceIsLoggedOnce() throws {
+        let context = try TestSupport.makeContext()
+        for _ in 0..<2 {
+            let reading = NotificationReader.read(NotificationSamples.payNowSent, now: now)
+            let capture = try #require(RawCapture(reading, from: NotificationSamples.payNowSent, receivedAt: now))
+            _ = try pipeline.ingest(capture, in: context)
+        }
+        #expect(try count(context) == 1)
+    }
+
+    /// Paying a friend $15 and them paying $15 back at once are two entries.
+    @Test func moneyOutAndMoneyInOfTheSameAmountAreNeverMerged() throws {
+        let context = try TestSupport.makeContext()
+        var sent = RawCapture(source: .payNow, merchant: "Tan Ah Kow", card: "DBS A/C 1234", date: now)
+        sent.presetAmount = 15
+        var received = sent
+        received.kind = ExpenseKind.received.rawValue
+        _ = try pipeline.ingest(sent, in: context)
+        #expect(try pipeline.ingest(received, in: context).outcome == .logged)
+        #expect(try count(context) == 2)
+    }
+
+    /// The DBS email for a PayNow repeats the digibank notification. Even if a
+    /// mail app showed the digibank sentence, it would be ignored.
+    @Test func bankWordingInsideAnEmailIsNeverReadAsAnAppNotification() {
+        var email = NotificationSamples.payNowSent
+        email.app = "Gmail"
+        email.title = "ibanking.alert@dbs.com"
+        #expect(NotificationReader.read(email, now: now) == .ignored)
+
+        var unmapped = email
+        unmapped.app = nil
+        #expect(NotificationReader.read(unmapped, now: now) == .ignored, "a sender address marks it as email")
+    }
+
+    @Test func origins() {
+        #expect(NotificationReader.origin(of: NotificationSamples.payNowSent) == .app)
+        #expect(NotificationReader.origin(of: NotificationSamples.payLahSentEmail) == .mail)
+        #expect(NotificationReader.origin(of: PaymentNotification(app: nil, title: "ibanking.alert@dbs.com")) == .mail)
+        #expect(NotificationReader.origin(of: PaymentNotification(app: "Outlook", title: "DBS")) == .mail)
+        #expect(NotificationReader.origin(of: PaymentNotification(app: nil, title: "DBS digibank")) == .unknown)
+    }
+
+    /// Moving money to your own PayLah! wallet isn't spending.
+    @Test func onlyPayNowCountsAsATransferOut() {
+        var topUp = NotificationSamples.payNowSent
+        topUp.body = "Fr DBS: Successful Top Up: S$50.00 from A/C ending 1234 to PayLah! (MOBILE ending 5678), 06 Dec 16:57 SGT."
+        #expect(NotificationReader.read(topUp, now: now) == .ignored)
     }
 }
 

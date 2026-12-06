@@ -92,10 +92,10 @@ The store is a single SwiftData file in the App Group container (`KiraStore.stor
 
 | Model | Notes |
 | --- | --- |
-| `Expense` | `amount` (Decimal), `currencyCode`, cleaned `merchant` plus `rawMerchant`, `category`, `card`, `date`, `source`, `status` (`confirmed` / `needsReview`), `kind` (`spent` / `received`), `note`, `rawInput` |
+| `Expense` | `amount` (Decimal), `currencyCode`, cleaned `merchant` plus `rawMerchant`, `category`, `card`, `date`, `source`, `status` (`confirmed` / `needsReview`), `kind` (`spent` / `received`), `needsCategory`, `alsoReportedBy`, `note`, `rawInput` |
 | `Category` | `name`, SF Symbol, hex colour, sort order. Deleting one un-categorises its expenses and removes its rules |
 | `MerchantRule` | normalised `pattern` → `category` |
-| `Card` | `name` as Wallet reports it, optional `nickname`, colour, `lastUsedAt` |
+| `Card` | A card, bank account or wallet, named as its source reports it ("DBS Altitude Visa", "DBS A/C 1234", "PayLah!"), optional `nickname`, colour, `lastUsedAt`. Home shows them under "Paid With" |
 
 Money received (`kind == .received`, such as a friend's PayNow) is listed with a green "+" amount but never counted in spending totals, category and card breakdowns, day totals or the widget. It has no category. The CSV export marks each row Spent or Received. `kindRaw` has a default, so stores from before it existed open unchanged.
 
@@ -145,7 +145,7 @@ Every source builds a `RawCapture` (merchant text, amount text, card text, date,
 1. **Parses the amount** (`AmountParser`) into a `Decimal` and ISO currency code. Handles `S$12.50`, `$12.50`, `SGD 12.50`, `12,50`, `1.234,56 €`, `US$1,234.56`, signs, other digit sets. A bare `$` or no symbol means the home currency. Returns nil instead of guessing when the text is not clearly one amount.
 2. **Cleans the merchant** (`MerchantCleaner`): strips processor prefixes (`SQ *`), trailing store codes, `SINGAPORE SG`, `PTE LTD`; fixes shouting capitals while keeping initialisms (NTUC, KFC) and brand spellings (McDonald's). The raw value is kept in `rawMerchant`.
 3. **Marks it complete or not.** A missing or unparseable amount, an amount of zero or less, or an empty merchant makes the entry `needsReview`.
-4. **Checks for a duplicate**: same source, card, amount, currency and merchant within 60 seconds returns the existing expense instead of saving another. Incomplete captures are never deduplicated, because two unreadable captures may be two payments.
+4. **Checks for a duplicate**: same source, kind (spent or received), card, amount, currency and merchant within 10 seconds returns the existing expense instead of saving another: an automation firing twice. The window is short so two real purchases of the same thing a minute apart stay two. Bank notifications carry the bank's own minute, so a repeated one has the very same time. The Wallet trigger and Wallet's notification are paired separately (below). Incomplete captures are never deduplicated, because two unreadable captures may be two payments.
 5. **Finds or creates the card** by the name Wallet reported.
 6. **Categorises** (`Categorizer`): the user's `MerchantRule`s first (longest matching pattern wins), then a built-in list of common Singapore merchants and keywords. Rules are learned whenever the user sets a category by hand (swipe, detail screen, or the editor).
 7. **Saves.**
@@ -169,7 +169,13 @@ A second automation catches what the Wallet tap trigger can't. iOS 27 added a Sh
 | DBS PayNow emails | Ignored: the digibank notification already has every detail |
 | Wallet | Always a payment. Its wording isn't confirmed yet; Title as card, Subtitle as merchant and Body as amount is tried first, and anything unreadable goes to Review with the text kept |
 
-A tap is reported by both automations. The pipeline treats an Apple Pay capture and a Wallet notification with the same amount within 5 minutes as one payment (`applePayPairWindow`), whichever arrives first.
+A tap is reported by both automations. The pipeline treats an Apple Pay capture and a Wallet notification with the same amount within 5 minutes as one payment (`applePayPairWindow`), whichever arrives first. Pairing is one to one: an entry records the report that matched it (`alsoReportedBy`) and absorbs no other, and the nearest unmatched entry is chosen. So two equal taps a minute apart stay two, and a trigger that timed out never makes the next equal payment disappear. `DuplicateTests` covers each ordering.
+
+Notifications are routed by where they came from (`NotificationReader.origin`): bank-app wording is only read from app notifications and email wording only from the mail app (a sender address in the title also marks email). A bank email quoting the app's sentence can't log a payment twice. Only "Successful PayNow" counts as money out; other "Successful …" notifications include top-ups to your own PayLah! wallet, which aren't spending.
+
+**Transfers out ask what they were for.** A PayNow or PayLah! payment goes to a person, and the same person can be paid for dinner one day and groceries the next, so Kira doesn't guess or learn rules from the name. The entry is saved without a category and with `needsCategory`; Kira's notification asks "What was it for?", Home shows a banner that opens `SortTransfersSheet` (one transfer at a time, a tap per category), and the detail screen asks too. "Leave Uncategorised" stops the question.
+
+**PayLah! money sent** has no amount in its notification, so the entry waits in Review (`isAwaitingAmount`) with its own wording ("We noticed you sent money with PayLah!…"). The detail screen shows an **Add Amount** button where the amount would be; tapping any amount opens the editor.
 
 The trigger cannot be tested in the Simulator: it fires, but iOS refuses to run the shortcut ("failed Spotlight content hydration").
 

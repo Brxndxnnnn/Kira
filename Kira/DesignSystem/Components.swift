@@ -141,21 +141,35 @@ struct ExpenseRow: View {
 
     /// An unread amount is shown as a dash rather than a misleading "$0.00".
     /// Money received reads "+$15.00" in green.
+    @ViewBuilder
     private var amountText: some View {
-        Text(amountUnknown ? "—" : expense.signedFormattedAmount)
-            .font(.amount(.body))
-            .monospacedDigit()
-            .foregroundStyle(amountUnknown ? Color.secondary : expense.isReceived ? Color.green : Color.primary)
+        if expense.isAwaitingAmount {
+            // Says what to do, rather than a dash and "Review".
+            HStack(spacing: 4) {
+                Image(systemName: "plus.circle.fill")
+                Text("Add amount")
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tint)
+        } else {
+            Text(amountUnknown ? "—" : expense.signedFormattedAmount)
+                .font(.amount(.body))
+                .monospacedDigit()
+                .foregroundStyle(amountUnknown ? Color.secondary : expense.isReceived ? Color.green : Color.primary)
+        }
     }
 
-    /// "Food & Drink" for spending, "Received · PayNow" for money in.
+    /// "Food & Drink" for spending, "Received · PayNow" for money in, the service
+    /// for a transfer that has no category yet.
     private var kindLabel: String {
-        expense.isReceived ? "Received · \(expense.source.label)" : expense.category.displayName
+        if expense.isReceived { return "Received · \(expense.source.label)" }
+        if expense.category == nil, expense.source.isTransfer { return expense.source.label }
+        return expense.category.displayName
     }
 
     @ViewBuilder
     private var reviewBadge: some View {
-        if expense.needsReview {
+        if expense.needsReview && !expense.isAwaitingAmount {
             HStack(spacing: 3) {
                 Image(systemName: "exclamationmark.circle.fill")
                 Text("Review")
@@ -173,14 +187,19 @@ struct ExpenseRow: View {
         parts.append(showsDate
             ? expense.date.formatted(.dateTime.day().month(.abbreviated))
             : expense.date.formatted(date: .omitted, time: .shortened))
-        if let card = expense.card { parts.append(card.displayName) }
+        // "PayLah! · 6:58 PM · PayLah!" says it twice.
+        if let card = expense.card, card.displayName != parts[0] { parts.append(card.displayName) }
         return parts.joined(separator: " · ")
     }
 
     private var accessibilityText: String {
-        var text = expense.isReceived
-            ? "Received \(expense.formattedAmount) from \(expense.displayMerchant) by \(expense.source.label)"
-            : "\(expense.displayMerchant), \(amountUnknown ? "amount unknown" : expense.formattedAmount), \(expense.category.displayName)"
+        var text = if expense.isReceived {
+            "Received \(expense.formattedAmount) from \(expense.displayMerchant) by \(expense.source.label)"
+        } else if expense.isAwaitingAmount {
+            "\(expense.displayMerchant), amount to add"
+        } else {
+            "\(expense.displayMerchant), \(amountUnknown ? "amount unknown" : expense.formattedAmount), \(expense.category.displayName)"
+        }
         if let card = expense.card { text += ", \(card.displayName)" }
         text += ", \(expense.date.formatted(date: .abbreviated, time: .shortened))"
         if expense.needsReview { text += ", needs review" }

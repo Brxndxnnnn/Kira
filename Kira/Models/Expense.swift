@@ -43,6 +43,10 @@ nonisolated struct ExpenseSource: RawRepresentable, Hashable, Sendable {
         }
     }
 
+    /// Money sent or received from one person or account to another, rather than
+    /// paid to a shop. Kira can't tell what a transfer was for, so it asks.
+    var isTransfer: Bool { self == .payNow || self == .payLah || self == .bankTransfer }
+
     /// Sources that report the same Apple Pay payment: a tap fires both the Wallet
     /// trigger and Wallet's notification.
     var applePayFamily: Bool { self == .applePay || self == .applePayNotification }
@@ -82,6 +86,13 @@ final class Expense {
     var createdAt: Date
     /// `ExpenseKind.rawValue`. Has a default so stores from before money in existed open unchanged.
     var kindRaw: String = "spent"
+    /// A transfer out waiting for the user to say what it was for. Cleared once a
+    /// category is chosen. Defaults so older stores open unchanged.
+    var needsCategory: Bool = false
+    /// The other Apple Pay source that reported this same payment, once it has.
+    /// Each entry absorbs at most one such report, so two equal payments a minute
+    /// apart are never merged into one.
+    var alsoReportedBy: String?
 
     init(
         amount: Decimal,
@@ -131,6 +142,10 @@ final class Expense {
 
     /// Money received. Shown in lists, never added to spending totals.
     var isReceived: Bool { kind == .received }
+
+    /// A transfer whose notification didn't show how much (PayLah! money sent):
+    /// the user has to add the amount.
+    var isAwaitingAmount: Bool { needsReview && amount == 0 && source.isTransfer && !isReceived }
 
     var displayMerchant: String {
         let trimmed = merchant.trimmingCharacters(in: .whitespacesAndNewlines)

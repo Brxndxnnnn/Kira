@@ -68,13 +68,36 @@ nonisolated enum NotificationReader {
         let text = notification.text
         guard !text.isEmpty else { return .ignored }
 
-        if let payment = digibankPayNowSent(text, now: now) { return .spent(payment) }
-        if let payment = digibankReceived(text, now: now) { return .received(payment) }
-        if let payment = notification.lines.lazy.compactMap(payLahReceived).first { return .received(payment) }
-        if let reading = payLahEmail(text, now: now) { return reading }
-        if isDBSEmailCoveredElsewhere(text) { return .ignored }
+        let origin = origin(of: notification)
+
+        // App notifications. Never applied to email, so a bank email quoting the
+        // same sentence can't log the payment a second time.
+        if origin != .mail {
+            if let payment = digibankPayNowSent(text, now: now) { return .spent(payment) }
+            if let payment = digibankReceived(text, now: now) { return .received(payment) }
+            if let payment = notification.lines.lazy.compactMap(payLahReceived).first { return .received(payment) }
+        }
+        // Email, as the mail app's notification shows it.
+        if origin != .app {
+            if let reading = payLahEmail(text, now: now) { return reading }
+            if isDBSEmailCoveredElsewhere(text) { return .ignored }
+        }
         if isFromWallet(notification) { return wallet(notification) }
         return .ignored
+    }
+
+    enum Origin: Equatable { case app, mail, unknown }
+
+    /// Where a notification came from: a mail app, any other app, or unknown when
+    /// App wasn't mapped and nothing in the text gives it away.
+    static func origin(of notification: PaymentNotification) -> Origin {
+        let mailApps = ["gmail", "mail", "outlook", "yahoo", "spark", "proton"]
+        if let app = notification.app?.lowercased().trimmingCharacters(in: .whitespaces), !app.isEmpty {
+            return mailApps.contains { app.contains($0) } ? .mail : .app
+        }
+        // Mail notifications put the sender first: "ibanking.alert@dbs.com".
+        if notification.title?.contains("@") == true { return .mail }
+        return .unknown
     }
 
     // MARK: DBS digibank
@@ -84,7 +107,9 @@ nonisolated enum NotificationReader {
     /// The payee's name can contain commas ("TAN, AH KOW"), so it runs up to the
     /// bracketed proxy or the date, whichever comes first.
     private static func digibankPayNowSent(_ text: String, now: Date) -> NotificationPayment? {
-        let pattern = #"Successful (PayNow|[A-Za-z][A-Za-z ]{1,30}?):\s*"# + amountPattern
+        // PayNow only. Other "Successful …" notifications include moving money
+        // between your own accounts (a PayLah! top-up), which isn't spending.
+        let pattern = #"Successful (PayNow):\s*"# + amountPattern
             + #"\s+from\s+(.+?)\s+to\s+(.+?)(?:\s*\([^)]*\))?,\s*"# + datePattern
         guard let match = firstMatch(pattern, in: text),
               let amount = decimal(match[3]) else { return nil }

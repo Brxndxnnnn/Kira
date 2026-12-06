@@ -142,8 +142,8 @@ struct CapturePipelineTests {
     @Test func duplicateWindowHasAnEdge() throws {
         let context = try TestSupport.makeContext()
         try pipeline.ingest(wallet("TOAST BOX", "12.50", "DBS"), in: context)
-        let inside = try pipeline.ingest(wallet("TOAST BOX", "12.50", "DBS", at: noon.addingTimeInterval(60)), in: context)
-        let outside = try pipeline.ingest(wallet("TOAST BOX", "12.50", "DBS", at: noon.addingTimeInterval(121)), in: context)
+        let inside = try pipeline.ingest(wallet("TOAST BOX", "12.50", "DBS", at: noon.addingTimeInterval(10)), in: context)
+        let outside = try pipeline.ingest(wallet("TOAST BOX", "12.50", "DBS", at: noon.addingTimeInterval(21)), in: context)
         #expect(inside.outcome == .duplicate)
         #expect(outside.outcome == .logged)
         #expect(try count(Expense.self, in: context) == 2)

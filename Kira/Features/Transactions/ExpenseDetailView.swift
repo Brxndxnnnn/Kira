@@ -22,6 +22,9 @@ struct ExpenseDetailView: View {
                 if expense.needsReview {
                     reviewCard
                         .transition(.scale(scale: 0.95).combined(with: .opacity))
+                } else if expense.needsCategory {
+                    categoryQuestionCard
+                        .transition(.scale(scale: 0.95).combined(with: .opacity))
                 }
 
                 KiraCard(padding: 0) {
@@ -67,6 +70,7 @@ struct ExpenseDetailView: View {
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.bottom, Theme.Spacing.xxl)
             .kiraAnimation(value: expense.statusRaw)
+            .kiraAnimation(value: expense.needsCategory)
         }
         .background(Color.kiraBackground)
         .navigationBarTitleDisplayMode(.inline)
@@ -126,37 +130,82 @@ struct ExpenseDetailView: View {
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
 
-            Text(expense.signedFormattedAmount)
-                .font(.heroAmount(size: 48))
-                .foregroundStyle(expense.isReceived ? Color.green : Color.primary)
-                .monospacedDigit()
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-                .contentTransition(.numericText(value: expense.amount.doubleValue))
+            if amountUnknown {
+                // Where "$0.00" would be: the one thing to do with this entry.
+                Button("Add Amount", systemImage: "plus.circle.fill") { isEditing = true }
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.tint)
+                    .padding(.horizontal, Theme.Spacing.xl)
+                    .padding(.vertical, Theme.Spacing.m)
+                    .background(.tint.opacity(0.14), in: .capsule)
+                    .buttonStyle(PressableStyle())
+                    .padding(.top, Theme.Spacing.xs)
+            } else {
+                // Tapping the amount is where people look to change it.
+                Button { isEditing = true } label: {
+                    Text(expense.signedFormattedAmount)
+                        .font(.heroAmount(size: 48))
+                        .foregroundStyle(expense.isReceived ? Color.green : Color.primary)
+                        .monospacedDigit()
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                        .contentTransition(.numericText(value: expense.amount.doubleValue))
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityHint("Edits this entry")
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Theme.Spacing.l)
-        .accessibilityElement(children: .combine)
     }
+
+    private var amountUnknown: Bool { expense.needsReview && expense.amount == 0 }
 
     private var reviewCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            Label("Needs review", systemImage: "exclamationmark.circle.fill")
+            Label(expense.isAwaitingAmount ? "Add the amount" : "Needs review", systemImage: "exclamationmark.circle.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.orange)
-            Text("Kira couldn't read every detail of this payment. Check it, edit anything that's wrong, then confirm.")
+            Text(expense.reviewExplanation
+                ?? "Kira couldn't read every detail of this payment. Check it, edit anything that's wrong, then confirm.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Button("Looks Right", systemImage: "checkmark") {
-                confirmCount += 1
-                withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion)) {
-                    ExpenseEditor.confirm(expense, in: context)
+            // Without an amount there's nothing to confirm; the Add Amount button
+            // above is the one thing to do.
+            if expense.canConfirmAsIs {
+                Button("Looks Right", systemImage: "checkmark") {
+                    confirmCount += 1
+                    withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion)) {
+                        ExpenseEditor.confirm(expense, in: context)
+                    }
                 }
+                .buttonStyle(KiraProminentButtonStyle())
             }
-            .buttonStyle(KiraProminentButtonStyle())
         }
         .padding(Theme.Spacing.l)
         .background(.orange.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+    }
+
+    private var categoryQuestionCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            Label("What was this for?", systemImage: "questionmark.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.tint)
+            Text("Kira can't tell what a \(expense.source.label) transfer was for from the name. Pick a category so it counts in the right place.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button("Choose Category", systemImage: "tag.fill") { isPickingCategory = true }
+                .buttonStyle(KiraProminentButtonStyle())
+            Button("Leave Uncategorised") {
+                withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion)) {
+                    ExpenseEditor.dismissCategoryQuestion(for: expense, in: context)
+                }
+            }
+            .font(.footnote.weight(.medium))
+            .frame(maxWidth: .infinity)
+        }
+        .padding(Theme.Spacing.l)
+        .background(.tint.opacity(0.10), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 
     private var rowDivider: some View {
