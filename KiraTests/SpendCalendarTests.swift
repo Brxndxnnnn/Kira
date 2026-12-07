@@ -11,8 +11,8 @@ struct SpendCalendarTests {
     /// "Now" for every test: 15 March 2026, noon SGT. 1 March 2026 is a Sunday.
     private let now = TestSupport.date(2026, 3, 15)
 
-    private func month(_ expenses: [Expense], budget: Decimal? = nil) -> SpendCalendar {
-        SpendCalendar(expenses: expenses, month: now, now: now, calendar: calendar, monthlyBudget: budget)
+    private func month(_ expenses: [Expense]) -> SpendCalendar {
+        SpendCalendar(expenses: expenses, month: now, now: now, calendar: calendar)
     }
 
     // MARK: What counts
@@ -24,7 +24,7 @@ struct SpendCalendarTests {
         let received = Expense(amount: 20, merchant: "Bern", date: day, source: .payNow, kind: .received)
         context.insert(received)
         let foreign = TestSupport.addExpense("9.00", currency: "MYR", date: day, in: context)
-        let summary = try #require(month([spent, received, foreign], budget: 1240).summary(for: day, calendar: calendar))
+        let summary = try #require(month([spent, received, foreign]).summary(for: day, calendar: calendar))
         #expect(summary.totalSpend == 12)
         #expect(summary.transactionCount == 1)
         #expect(summary.receivedTotal == 20)
@@ -44,22 +44,16 @@ struct SpendCalendarTests {
 
     // MARK: Denominator
 
-    @Test func aBudgetIsSharedOverTheMonthsDays() {
-        // March has 31 days: 1,240 / 31 = 40 a day.
-        #expect(SpendCalendar.denominator(monthlyBudget: 1240, daysInMonth: 31, recentDailyTotals: [], monthDailyTotals: [99]) == .dailyBudget(40))
-    }
-
-    @Test func withoutABudgetTheUsualDayIsTheMedian() {
+    @Test func theUsualDayIsTheMedian() {
         let totals: [Decimal] = [10, 50, 30, 20, 40, 0, 0]
-        #expect(SpendCalendar.denominator(monthlyBudget: nil, daysInMonth: 31, recentDailyTotals: totals, monthDailyTotals: [99]) == .usualDay(30))
+        #expect(SpendCalendar.denominator(recentDailyTotals: totals, monthDailyTotals: [99]) == .usualDay(30))
         // An even count averages the middle two.
-        #expect(SpendCalendar.denominator(monthlyBudget: nil, daysInMonth: 31, recentDailyTotals: [10, 20, 30, 40, 50, 60], monthDailyTotals: []) == .usualDay(35))
+        #expect(SpendCalendar.denominator(recentDailyTotals: [10, 20, 30, 40, 50, 60], monthDailyTotals: []) == .usualDay(35))
     }
 
     @Test func tooFewDaysFallsBackToTheMonthsBiggestDayThenNothing() {
-        #expect(SpendCalendar.denominator(monthlyBudget: nil, daysInMonth: 31, recentDailyTotals: [10, 20], monthDailyTotals: [15, 80]) == .monthMax(80))
-        #expect(SpendCalendar.denominator(monthlyBudget: nil, daysInMonth: 31, recentDailyTotals: [], monthDailyTotals: []) == .unavailable)
-        #expect(SpendCalendar.denominator(monthlyBudget: 0, daysInMonth: 31, recentDailyTotals: [], monthDailyTotals: []) == .unavailable)
+        #expect(SpendCalendar.denominator(recentDailyTotals: [10, 20], monthDailyTotals: [15, 80]) == .monthMax(80))
+        #expect(SpendCalendar.denominator(recentDailyTotals: [], monthDailyTotals: []) == .unavailable)
     }
 
     @Test func theUsualDayLeavesOutToday() throws {
@@ -73,10 +67,10 @@ struct SpendCalendarTests {
     // MARK: Status
 
     @Test func lowIsGoodForMoney() {
-        #expect(BudgetStatus(fraction: 0.7) == .under)
-        #expect(BudgetStatus(fraction: 0.71) == .near)
-        #expect(BudgetStatus(fraction: 1.0) == .near)
-        #expect(BudgetStatus(fraction: 1.01) == .over)
+        #expect(SpendStatus(fraction: 0.7) == .under)
+        #expect(SpendStatus(fraction: 0.71) == .near)
+        #expect(SpendStatus(fraction: 1.0) == .near)
+        #expect(SpendStatus(fraction: 1.01) == .over)
     }
 
     @Test func overspendIsSaidInWordsAndNotClipped() throws {
@@ -84,14 +78,18 @@ struct SpendCalendarTests {
         let day = TestSupport.date(2026, 3, 7)
         let food = try TestSupport.category("Food & Drink", in: context)
         let transport = try TestSupport.category("Transport", in: context)
-        let expenses = [
+        // A usual day of $40: five days at $40 and this one.
+        var expenses = (1...5).map { TestSupport.addExpense("40.00", date: TestSupport.date(2026, 3, $0), in: context) }
+        expenses += [
             TestSupport.addExpense("35.00", category: food, date: day, in: context),
             TestSupport.addExpense("12.20", category: transport, date: day, in: context),
         ]
-        let summary = try #require(month(expenses, budget: 1240).summary(for: day, calendar: calendar))
+        let data = month(expenses)
+        #expect(data.denominator == .usualDay(40))
+        let summary = try #require(data.summary(for: day, calendar: calendar))
         #expect(summary.status == .over)
         #expect(summary.fillFraction > 1)
-        #expect(summary.statusPhrase == "18% over your daily budget")
+        #expect(summary.statusPhrase == "18% over your usual day")
         #expect(summary.accessibilityLabel(calendar: calendar).contains("mostly Food & Drink and Transport"))
     }
 

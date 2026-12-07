@@ -2,11 +2,9 @@ import Foundation
 import SwiftUI
 
 /// What a day's spend ring is measured against. Spending has no natural
-/// maximum, so the ring needs a denominator, chosen in this order:
-/// the user's budget, then their usual day, then the month's biggest day.
+/// maximum, so the ring needs a denominator: the user's usual day, or failing
+/// that, the month's biggest day.
 enum SpendDenominator: Equatable {
-    /// The monthly budget divided by the days in the month.
-    case dailyBudget(Decimal)
     /// The median of the last 30 days that had any spending.
     case usualDay(Decimal)
     /// The visible month's biggest day. Relative only; a last resort.
@@ -15,15 +13,14 @@ enum SpendDenominator: Equatable {
 
     var amount: Decimal? {
         switch self {
-        case .dailyBudget(let value), .usualDay(let value), .monthMax(let value): value
+        case .usualDay(let value), .monthMax(let value): value
         case .unavailable: nil
         }
     }
 
-    /// "vs your $40/day budget", for the UI to say what a full ring means.
+    /// "vs your usual $42/day", for the UI to say what a full ring means.
     func explanation(currency: String = Money.homeCurrency) -> String? {
         switch self {
-        case .dailyBudget(let value): "vs your \(Money.format(value, currency: currency))/day budget"
         case .usualDay(let value): "vs your usual \(Money.format(value, currency: currency))/day"
         case .monthMax(let value): "vs this month's biggest day, \(Money.format(value, currency: currency))"
         case .unavailable: nil
@@ -31,8 +28,9 @@ enum SpendDenominator: Equatable {
     }
 }
 
-/// Low is good for money, the opposite of a fitness ring.
-enum BudgetStatus: Equatable {
+/// How a day compares with the denominator. Low is good for money, the
+/// opposite of a fitness ring.
+enum SpendStatus: Equatable {
     case under, near, over
 
     /// ≤ 70% under, up to 100% near, beyond that over.
@@ -91,17 +89,16 @@ struct DaySpendSummary: Equatable {
         return (totalSpend / amount).doubleValue
     }
 
-    var status: BudgetStatus? {
-        denominator.amount == nil || !hasSpending ? nil : BudgetStatus(fraction: fillFraction)
+    var status: SpendStatus? {
+        denominator.amount == nil || !hasSpending ? nil : SpendStatus(fraction: fillFraction)
     }
 
-    /// "18% over your daily budget": the status in words, so colour is never the only signal.
+    /// "18% over your usual day": the status in words, so colour is never the only signal.
     var statusPhrase: String? {
         guard let status, denominator.amount != nil else { return nil }
         let percent = Int((abs(fillFraction - 1) * 100).rounded())
         let basis: String
         switch denominator {
-        case .dailyBudget: basis = "your daily budget"
         case .usualDay: basis = "your usual day"
         case .monthMax: basis = "this month's biggest day"
         case .unavailable: return nil
@@ -113,7 +110,7 @@ struct DaySpendSummary: Equatable {
         }
     }
 
-    /// "7 December, spent $47.00, 18% over your daily budget, mostly Food & Drink and Transport".
+    /// "7 December, spent $47.00, 18% over your usual day, mostly Food & Drink and Transport".
     func accessibilityLabel(calendar: Calendar = .current) -> String {
         let day = date.formatted(.dateTime.day().month(.wide))
         guard hasSpending else { return "\(day), nothing spent" }
@@ -142,15 +139,12 @@ struct SpendCalendar {
     /// Each day's entries, newest first, for the day sheet.
     let entries: [Date: [Expense]]
 
-    /// - Parameters:
-    ///   - expenses: at least the visible month and the 30 days before `now`.
-    ///   - monthlyBudget: the user's budget, if they set one.
+    /// - Parameter expenses: at least the visible month and the 30 days before `now`.
     init(
         expenses: [Expense],
         month: Date,
         now: Date = .now,
         calendar: Calendar = .current,
-        monthlyBudget: Decimal? = nil,
         homeCurrency: String = Money.homeCurrency
     ) {
         let interval = calendar.dateInterval(of: .month, for: month) ?? DateInterval(start: month, duration: 0)
@@ -164,7 +158,6 @@ struct SpendCalendar {
         let monthDailyTotals = byDay.mapValues { spending($0).reduce(Decimal.zero) { $0 + $1.amount } }
 
         let denominator = Self.denominator(
-            monthlyBudget: monthlyBudget, daysInMonth: calendar.range(of: .day, in: .month, for: interval.start)?.count ?? 30,
             recentDailyTotals: Self.dailyTotals(of: expenses, before: now, days: 30, calendar: calendar, homeCurrency: homeCurrency),
             monthDailyTotals: Array(monthDailyTotals.values)
         )
@@ -193,15 +186,10 @@ struct SpendCalendar {
 
     // MARK: - Denominator
 
-    /// Budget first, then the usual day (needs at least 5 days with spending to
-    /// mean anything), then the month's biggest day. Never the biggest day first:
-    /// every ring's meaning would change whenever a new high day landed.
-    static func denominator(
-        monthlyBudget: Decimal?, daysInMonth: Int, recentDailyTotals: [Decimal], monthDailyTotals: [Decimal]
-    ) -> SpendDenominator {
-        if let monthlyBudget, monthlyBudget > 0, daysInMonth > 0 {
-            return .dailyBudget((monthlyBudget / Decimal(daysInMonth)).rounded(scale: 2))
-        }
+    /// The usual day first (needs at least 5 days with spending to mean anything),
+    /// then the month's biggest day. Never the biggest day first: every ring's
+    /// meaning would change whenever a new high day landed.
+    static func denominator(recentDailyTotals: [Decimal], monthDailyTotals: [Decimal]) -> SpendDenominator {
         let spendingDays = recentDailyTotals.filter { $0 > 0 }.sorted()
         if spendingDays.count >= 5 {
             let middle = spendingDays.count / 2

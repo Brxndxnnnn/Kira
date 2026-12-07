@@ -130,7 +130,7 @@ struct DaySpendSheet: View {
     }
 
     /// "18% over" under the amount in the ring.
-    private func statusShort(_ status: BudgetStatus) -> String {
+    private func statusShort(_ status: SpendStatus) -> String {
         guard let summary else { return "" }
         let percent = Int((abs(summary.fillFraction - 1) * 100).rounded())
         switch status {

@@ -59,7 +59,7 @@ struct SpendRing: View {
             if fill > 1 {
                 let overflow = min(fill - 1, 1)
                 context.stroke(arc(from: 0, to: overflow, radius: radius + lineWidth / 2 + overflowWidth / 2 + 1),
-                               with: .color(BudgetStatus.over.color),
+                               with: .color(SpendStatus.over.color),
                                style: StrokeStyle(lineWidth: overflowWidth, lineCap: .round))
             }
         }

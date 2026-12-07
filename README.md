@@ -202,8 +202,8 @@ Home has a calendar card under the month total. Collapsed it reads `‹ TODAY �
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Day summaries | `SpendCalendar`, `DaySpendSummary` | One month at a time, from a query for the month plus the 30 days before today. Counts what Home counts: money spent in the home currency, transfers out included; money received and other currencies are shown but never in the ring. |
-| Denominator | `SpendDenominator` | What a full ring means: the median of the last 30 days that had spending (today left out; needs 5 such days), else the month's biggest day. The UI always says which ("Rings fill vs your usual $42/day"). A monthly budget ÷ days in the month is supported in `SpendCalendar` and tested, but there's no budget setting yet, so it's never used. |
-| Status | `BudgetStatus` | Low is good: ≤ 70% green, up to 100% amber, above red. Colours the day number and the amount; the segments keep their category colours. Always also said in words ("182% over your usual day"). No legend until budgets exist. |
+| Denominator | `SpendDenominator` | What a full ring means: the median of the last 30 days that had spending (today left out; needs 5 such days), else the month's biggest day. The UI always says which ("Rings fill vs your usual $42/day"). |
+| Status | `SpendStatus` | Low is good: ≤ 70% green, up to 100% amber, above red. Colours the day number and the amount; the segments keep their category colours. Always also said in words ("182% over your usual day"). |
 | Ring | `SpendRing` | `Canvas` drawing. Arc length = spend ÷ denominator; categories largest first from 12 o'clock with small gaps; at most 4 segments (top 3 + Other, anything under 8° folded in), fractions exact and summing to 1. Over 100% the ring completes and a thin red outer arc shows the overflow, up to one more turn. No denominator: 40% grey. |
 
 Weeks start on the iPhone's first weekday. Reduce Motion turns the expand into a cross-fade.

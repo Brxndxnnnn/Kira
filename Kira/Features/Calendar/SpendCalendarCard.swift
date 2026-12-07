@@ -28,7 +28,7 @@ struct SpendCalendarCard: View {
         let month = isExpanded ? visibleMonth : selectedDate
         let monthStart = Calendar.current.dateInterval(of: .month, for: month)?.start ?? month
         SpendCalendarMonth(
-            month: monthStart, now: now, budget: nil,
+            month: monthStart, now: now,
             selectedDate: $selectedDate, visibleMonth: $visibleMonth, isExpanded: $isExpanded
         )
         // A new month needs a new query.
@@ -41,7 +41,6 @@ struct SpendCalendarCard: View {
 private struct SpendCalendarMonth: View {
     let month: Date
     let now: Date
-    let budget: Decimal?
     @Binding var selectedDate: Date
     @Binding var visibleMonth: Date
     @Binding var isExpanded: Bool
@@ -53,10 +52,9 @@ private struct SpendCalendarMonth: View {
     private var calendar: Calendar { .current }
     private var today: Date { calendar.startOfDay(for: now) }
 
-    init(month: Date, now: Date, budget: Decimal?, selectedDate: Binding<Date>, visibleMonth: Binding<Date>, isExpanded: Binding<Bool>) {
+    init(month: Date, now: Date, selectedDate: Binding<Date>, visibleMonth: Binding<Date>, isExpanded: Binding<Bool>) {
         self.month = month
         self.now = now
-        self.budget = budget
         _selectedDate = selectedDate
         _visibleMonth = visibleMonth
         _isExpanded = isExpanded
@@ -69,7 +67,7 @@ private struct SpendCalendarMonth: View {
     }
 
     var body: some View {
-        let data = SpendCalendar(expenses: expenses, month: month, now: now, monthlyBudget: budget)
+        let data = SpendCalendar(expenses: expenses, month: month, now: now)
         KiraCard {
             VStack(spacing: Theme.Spacing.m) {
                 if isExpanded {
