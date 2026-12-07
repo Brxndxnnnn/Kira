@@ -130,7 +130,7 @@ Editing a split keeps who has paid, by position. Changing the bill's amount re-d
 
 ### Setting up the automation
 
-Kira cannot create the automation itself, but on iOS 27 it doesn't have to be built by hand. **Kira Auto Track** is a ready-made shortcut shared from iCloud (`SetupStep.autoTrackURL`) with two triggers joined by "or" — **When I receive a notification from Wallet, DBS digibank, DBS PayLah! or Gmail**, and **When Any Card is tapped** — and one action, **Log Payment** (Kira), whose seven fields are already filled from the triggers: App, Title, Subtitle and Body from the Notification, Amount, Merchant and Card or Pass from the Transaction. Show When Run and Notify are off. Each run, only the trigger that fired fills its fields; `PaymentRun` decides which one that was, and a run with nothing in either is ignored.
+Kira cannot create the automation itself, but on iOS 27 it doesn't have to be built by hand. **Kira Auto Track** is a ready-made shortcut shared from iCloud (`SetupStep.autoTrackURL`) with two triggers joined by "or" — **When I receive a notification from Wallet, DBS digibank, DBS PayLah!, Gmail, Mail or Outlook**, and **When Any Card is tapped** — and one action, **Log Payment** (Kira), whose seven fields are already filled from the triggers: App, Title, Subtitle and Body from the Notification, Amount, Merchant and Card or Pass from the Transaction. Show When Run and Notify are off. Each run, only the trigger that fired fills its fields; `PaymentRun` decides which one that was, and a run with nothing in either is ignored.
 
 A shared shortcut keeps its triggers, apps and field mappings, but arrives with each trigger's **Automation** switch off (iOS 27.3 labels it **Enabled**), and apps the user doesn't have show as greyed-out placeholders. So setup is: open the link → **Add Shortcut** → touch and hold Kira Auto Track → **Edit** → **Edit** → tap the arrow on each trigger and switch Automation on → back. To change the shortcut, edit it, share it again (Copy iCloud Link) and replace the URL: a shared link is a snapshot.
 
@@ -208,7 +208,7 @@ Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsRevie
 Three folders sit beside the app:
 
 - `KiraShared/` is compiled into the app and both extensions: money formatting, the `SpendingSnapshot` the widget reads, the `PaymentSummary` a confirmation shows, and the shared `PaymentCardView`.
-- `KiraWidgets/` is the WidgetKit extension: the "This Month" widget (small, medium, Lock Screen) and the payment Live Activity.
+- `KiraWidgets/` is the WidgetKit extension: the "This Month" widget (small, medium, Lock Screen) and the payment Live Activity. The Home Screen widgets are always dark, with their own copy of the silver wordmark (`KiraWidgets/Assets.xcassets`), and rank the biggest categories with bars drawn against the largest.
 - `KiraNotificationContent/` draws Kira's card when a "payment logged" notification is expanded.
 
 Neither extension opens the data store. The app writes a small `SpendingSnapshot` to the App Group's preferences after every capture and whenever it moves to the background (`SpendingSnapshotWriter`), then asks WidgetKit to reload; the widget only reads it and resets itself on the 1st of the month. Payment details reach the Live Activity through ActivityKit and reach the notification card through the notification's `userInfo`.

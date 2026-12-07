@@ -6,7 +6,8 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
-- One-tap setup on iOS 27: the guide adds Kira Auto Track, a ready-made shortcut that logs Apple Pay taps and reads payment notifications from Wallet, DBS digibank, DBS PayLah! and Gmail. Setup is five pages instead of eighteen: add the shortcut, open it, turn on its two switches, allow notifications, make a payment. Before iOS 27 the guide still builds the Apple Pay automation by hand.
+- PayLah! payments waiting for their amount are filled in one after another: each says when it was made ("PayLah! payment, 7 Dec at 2:16 pm"), has an Open PayLah! button to check History, and Save and Next opens the next one.
+- One-tap setup on iOS 27: the guide adds Kira Auto Track, a ready-made shortcut that logs Apple Pay taps and reads payment notifications from Wallet, DBS digibank, DBS PayLah! and the Gmail, Mail and Outlook apps. Setup is five pages instead of eighteen: add the shortcut, open it, turn on its two switches, allow notifications, make a payment. Before iOS 27 the guide still builds the Apple Pay automation by hand.
 - Kira's new Log Payment action takes both the notification's and the card tap's details, so one shortcut handles both. Log Apple Pay Transaction and Log Payment Notification still work for shortcuts made by hand.
 - Settings → Payment Notifications has an Add Kira Auto Track button.
 - In the setup guide, steps with several pictures show the next picture at the edge, arrows and a "Swipe to see all" hint, and Next unlocks once every picture has been seen.
@@ -29,8 +30,9 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Changed
 
+- New Home Screen widget design: dark, with the silver Kira wordmark, the month's total and the biggest categories as ranked bars. The small widget shows the top two; the medium one shows the top three with each one's share of the month and the number of payments.
 - The setup guide's test payment, and the "Last captured" status, also count a PayNow or PayLah! transfer, not only an Apple Pay tap.
-- New app icon: a chrome K on black, with dark and tinted versions for iOS's Home Screen styles. Home shows the "Kira" wordmark at the top left in place of the title.
+- New app icon: "Kira" in silver script on black, matching the Home wordmark, with dark and tinted versions for iOS's Home Screen styles. Home shows the "Kira" wordmark at the top left in place of the title.
 - The amount in Add Expense is typed on the iPhone's own number pad instead of a large keypad that took half the screen. Add Expense sits just above the keyboard.
 
 - Home shows one "things to check" card instead of a banner each for Review and transfers. It goes through Review, then the transfers, and says "All caught up" when done.
@@ -47,7 +49,8 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Fixed
 
-- Kira's notifications showed a blank icon on iPhones that had Kira installed before it had an app icon. The build number is now 2, so iOS picks up the icon.
+- Paying a shop by scanning a PayLah! QR code is now logged. Its email says "Scan & Pay Transfer", which Kira didn't recognise, and names a shop rather than a person.
+- Kira's notifications showed a blank icon on iPhones that had Kira installed before it had an app icon. The build number is raised with each icon change, so iOS picks up the new one.
 - The "payment logged" confirmation now appears as a banner at the top of the screen instead of going silently to Notification Center.
 - Apple Pay payments are logged again when the phone is locked. Since the Live Activity was added, the Wallet automation could stop before reaching Kira, so the payment was never logged and no notification appeared.
 - Kira no longer crashes after you add an expense in a category that isn't on the "By Category" chart yet. The expense was always saved.

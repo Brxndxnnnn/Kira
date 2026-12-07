@@ -127,6 +127,13 @@ enum SampleData {
         )
         payLahTransfer.needsCategory = true
         context.insert(payLahTransfer)
+        // A second QR payment soon after, so Review shows amounts asked for in turn.
+        let payLahScanAndPay = Expense(
+            amount: 0, merchant: RawCapture.payLahTransferName, card: payLah, date: now.addingTimeInterval(-1_200),
+            source: .payLah, status: .needsReview
+        )
+        payLahScanAndPay.needsCategory = true
+        context.insert(payLahScanAndPay)
 
         // A dinner split four ways: one friend paid in cash, Mei Ling's PayNow
         // above is waiting to be linked, and one hasn't paid.
