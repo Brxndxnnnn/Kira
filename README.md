@@ -208,7 +208,7 @@ Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsRevie
 Three folders sit beside the app:
 
 - `KiraShared/` is compiled into the app and both extensions: money formatting, the `SpendingSnapshot` the widget reads, the `PaymentSummary` a confirmation shows, and the shared `PaymentCardView`.
-- `KiraWidgets/` is the WidgetKit extension: the "This Month" widget (small, medium, Lock Screen) and the payment Live Activity.
+- `KiraWidgets/` is the WidgetKit extension: the "This Month" widget (small, medium, Lock Screen) and the payment Live Activity. The Home Screen widgets are always dark, with their own copy of the silver wordmark (`KiraWidgets/Assets.xcassets`), and rank the biggest categories with bars drawn against the largest.
 - `KiraNotificationContent/` draws Kira's card when a "payment logged" notification is expanded.
 
 Neither extension opens the data store. The app writes a small `SpendingSnapshot` to the App Group's preferences after every capture and whenever it moves to the background (`SpendingSnapshotWriter`), then asks WidgetKit to reload; the widget only reads it and resets itself on the 1st of the month. Payment details reach the Live Activity through ActivityKit and reach the notification card through the notification's `userInfo`.
