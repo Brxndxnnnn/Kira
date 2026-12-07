@@ -1,33 +1,62 @@
 import SwiftUI
 
-/// Home's banner: one card at a time, swiped sideways, with a tick tile that
-/// shows how many are left. Ticking hides the card for the rest of the day;
-/// ticking the last one plays "You're all set." and folds the banner away.
+/// Home's banner: one card at a time, with the edges of the cards still to come
+/// peeking out underneath. The tick tile shows how many are left; ticking lifts
+/// the front card away and the next one rises into its place. Ticking the last
+/// one plays "You're all set." and folds the banner away. A ticked card stays
+/// hidden for the rest of the day.
 struct InsightBannerStack: View {
     let banners: [InsightBanner]
     var now: Date = .now
     var onAction: (InsightBanner.Action) -> Void
 
-    @AppStorage("insightBanners.dismissed") private var dismissedRaw = ""
+    @AppStorage(InsightBannerStack.dismissedKey) private var dismissedRaw = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var selection: String?
     /// The last card was ticked: showing "You're all set." before folding away.
     @State private var isFinishing = false
     @State private var checkProgress: CGFloat = 0
 
+    /// How many card edges peek out below the front card, at most.
+    private static let maxPeeks = 2
+    private static let peekStep: CGFloat = 7
+
+    static let dismissedKey = "insightBanners.dismissed"
+
+    #if DEBUG
+    /// `-resetBanners` brings back today's ticked banners, once per launch.
+    private static let resetOnLaunch: Void = {
+        if ProcessInfo.processInfo.arguments.contains("-resetBanners") {
+            UserDefaults.standard.removeObject(forKey: dismissedKey)
+        }
+    }()
+    #endif
+
+    init(banners: [InsightBanner], now: Date = .now, onAction: @escaping (InsightBanner.Action) -> Void) {
+        #if DEBUG
+        _ = Self.resetOnLaunch
+        #endif
+        self.banners = banners
+        self.now = now
+        self.onAction = onAction
+    }
+
     private var dismissed: DismissedBanners { DismissedBanners(raw: dismissedRaw, now: now) }
     private var visible: [InsightBanner] { dismissed.visible(banners) }
-    private var current: InsightBanner? {
-        visible.first { $0.id == selection } ?? visible.first
-    }
+    private var current: InsightBanner? { visible.first }
+    private var peekCount: Int { isFinishing ? 0 : min(max(visible.count - 1, 0), Self.maxPeeks) }
 
     var body: some View {
         if !visible.isEmpty || isFinishing {
             HStack(alignment: .top, spacing: Theme.Spacing.m) {
                 ZStack {
-                    pages
-                        .opacity(isFinishing ? 0 : 1)
-                    if isFinishing { allSet }
+                    if let current, !isFinishing {
+                        page(current)
+                            .id(current.id)
+                            .transition(reduceMotion ? .opacity : Self.cardSwap)
+                    }
+                    if isFinishing {
+                        allSet.transition(.opacity)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
@@ -36,35 +65,29 @@ struct InsightBannerStack: View {
             .padding(.horizontal, 20)
             .padding(.vertical, Theme.Spacing.xl)
             .frame(minHeight: 140)
-            .background(Color.kiraSurface, in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+            .background(alignment: .bottom) { cardStack }
+            .padding(.bottom, CGFloat(peekCount) * Self.peekStep)
             .sensoryFeedback(.success, trigger: isFinishing) { _, finishing in finishing }
-            #if DEBUG
-            .onAppear {
-                if ProcessInfo.processInfo.arguments.contains("-resetBanners") { dismissedRaw = "" }
-            }
-            #endif
+            .sensoryFeedback(.impact(weight: .light), trigger: visible.count)
         }
     }
 
-    // MARK: - Pages
+    // MARK: - Card
 
-    private var pages: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(visible) { banner in
-                        page(banner)
-                            .containerRelativeFrame(.horizontal)
-                            .id(banner.id)
-                    }
-                }
-                .scrollTargetLayout()
+    /// The front card's surface, with the cards behind it peeking out below,
+    /// each a little narrower and fainter.
+    private var cardStack: some View {
+        ZStack(alignment: .bottom) {
+            ForEach((0..<peekCount).reversed(), id: \.self) { index in
+                let depth = CGFloat(index + 1)
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .fill(Color.kiraSurface.opacity(index == 0 ? 0.7 : 0.45))
+                    .padding(.horizontal, 12 * depth)
+                    .offset(y: Self.peekStep * depth)
+                    .transition(.opacity.combined(with: .offset(y: -Self.peekStep)))
             }
-            .scrollTargetBehavior(.paging)
-            .scrollIndicators(.hidden)
-            .scrollPosition(id: $selection)
-
-            if visible.count > 1 { pageDots }
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .fill(Color.kiraSurface)
         }
     }
 
@@ -110,16 +133,20 @@ struct InsightBannerStack: View {
         .contentShape(.rect)
     }
 
-    private var pageDots: some View {
-        HStack(spacing: 5) {
-            ForEach(visible) { banner in
-                Circle()
-                    .fill(banner.id == current?.id ? Color.primary.opacity(0.6) : Color.primary.opacity(0.18))
-                    .frame(width: 5, height: 5)
-            }
-        }
-        .accessibilityHidden(true)
-    }
+    /// The front card lifts up and away, softening as it goes; the next one
+    /// rises from the card behind it.
+    private static let cardSwap = AnyTransition.asymmetric(
+        insertion: .modifier(
+            active: CardLift(offset: 22, scale: 0.97, blur: 6, opacity: 0),
+            identity: CardLift()
+        )
+        .animation(.spring(response: 0.5, dampingFraction: 0.84).delay(0.12)),
+        removal: .modifier(
+            active: CardLift(offset: -26, scale: 0.94, blur: 8, opacity: 0),
+            identity: CardLift()
+        )
+        .animation(.easeIn(duration: 0.22))
+    )
 
     // MARK: - Tick
 
@@ -134,7 +161,7 @@ struct InsightBannerStack: View {
                     Text("\(visible.count)")
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(.numericText(countsDown: true))
                 }
             }
             .foregroundStyle(isFinishing ? Color.white : Color.secondary)
@@ -186,30 +213,45 @@ struct InsightBannerStack: View {
             dismiss(banner)
             return
         }
-        withAnimation(.easeOut(duration: 0.2)) { isFinishing = true }
-        withAnimation(.easeInOut(duration: 0.6).delay(0.15)) { checkProgress = 1 }
+        withAnimation(.easeOut(duration: 0.25)) { isFinishing = true }
+        withAnimation(.easeInOut(duration: 0.6).delay(0.2)) { checkProgress = 1 }
         Task {
-            try? await Task.sleep(for: .seconds(1.5))
+            try? await Task.sleep(for: .seconds(1.6))
             withAnimation(Theme.Motion.spring) {
-                dismiss(banner)
+                dismiss(banner, animated: false)
                 isFinishing = false
             }
             checkProgress = 0
         }
     }
 
-    private func dismiss(_ banner: InsightBanner) {
+    private func dismiss(_ banner: InsightBanner, animated: Bool = true) {
         var updated = dismissed
         updated.ids.insert(banner.id)
-        let index = visible.firstIndex(of: banner)
-        withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion)) {
+        let animation: Animation? = animated
+            ? Theme.Motion.resolve(.spring(response: 0.5, dampingFraction: 0.86), reduceMotion: reduceMotion)
+            : nil
+        if let animation {
+            withAnimation(animation) { dismissedRaw = updated.raw }
+        } else {
             dismissedRaw = updated.raw
-            // Stay in place: show the card that slid into the ticked one's slot.
-            let remaining = updated.visible(banners)
-            if let index, !remaining.isEmpty {
-                selection = remaining[min(index, remaining.count - 1)].id
-            }
         }
+    }
+}
+
+/// Offset, scale, blur and fade together, for the card swap.
+private struct CardLift: ViewModifier {
+    var offset: CGFloat = 0
+    var scale: CGFloat = 1
+    var blur: CGFloat = 0
+    var opacity: Double = 1
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(scale, anchor: .top)
+            .offset(y: offset)
+            .blur(radius: blur)
+            .opacity(opacity)
     }
 }
 

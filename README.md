@@ -215,7 +215,7 @@ Not built from the spec: a two-level taxonomy (subcategories), the LLM classifie
 
 ## Home banners
 
-A card under the month total that you swipe through, one banner at a time. The tick tile shows how many are left. Ticking a banner hides it until tomorrow; ticking the last one plays "You're all set." and the card folds away. The wording comes from `InsightBanners` (pure, unit-tested) and the card is `InsightBannerStack`.
+A card under the month total showing one banner at a time, with the edges of the ones still to come peeking out below. The tick tile shows how many are left. Ticking a banner hides it until tomorrow: it lifts away and the next rises into its place; ticking the last one plays "You're all set." and the card folds away. The wording comes from `InsightBanners` (pure, unit-tested) and the card is `InsightBannerStack`.
 
 In order:
 
