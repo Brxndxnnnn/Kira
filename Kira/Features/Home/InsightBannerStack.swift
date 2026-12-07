@@ -29,11 +29,13 @@ struct InsightBannerStack: View {
                         .opacity(isFinishing ? 0 : 1)
                     if isFinishing { allSet }
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
                 tickTile
             }
-            .padding(Theme.Spacing.l)
+            .padding(.horizontal, 20)
+            .padding(.vertical, Theme.Spacing.xl)
+            .frame(minHeight: 140)
             .background(Color.kiraSurface, in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
             .sensoryFeedback(.success, trigger: isFinishing) { _, finishing in finishing }
             #if DEBUG
@@ -85,22 +87,22 @@ struct InsightBannerStack: View {
     }
 
     private func pageContent(_ banner: InsightBanner) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack(spacing: 6) {
                 Image(systemName: banner.symbol)
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(banner.tone.color)
                 Text(banner.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.headline)
                     .foregroundStyle(.primary)
                 if banner.action != .none {
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(.tertiary)
                 }
             }
             Text(banner.message)
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -127,18 +129,18 @@ struct InsightBannerStack: View {
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: "checkmark")
-                    .font(.subheadline.weight(.bold))
+                    .font(.title3.weight(.bold))
                 if !isFinishing {
                     Text("\(visible.count)")
-                        .font(.caption2.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                 }
             }
             .foregroundStyle(isFinishing ? Color.white : Color.secondary)
-            .frame(width: 36, height: isFinishing ? 36 : 48)
+            .frame(width: 46, height: isFinishing ? 46 : 62)
             .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(isFinishing ? AnyShapeStyle(Self.doneGradient) : AnyShapeStyle(Color.kiraFill))
             }
         }
@@ -161,14 +163,14 @@ struct InsightBannerStack: View {
                     .stroke(.secondary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Image(systemName: "checkmark")
-                    .font(.footnote.weight(.semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .opacity(checkProgress >= 1 ? 1 : 0)
                     .scaleEffect(checkProgress >= 1 ? 1 : 0.6)
             }
-            .frame(width: 28, height: 28)
+            .frame(width: 38, height: 38)
             Text("You're all set.")
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
