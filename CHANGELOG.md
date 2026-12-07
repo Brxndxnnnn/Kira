@@ -30,7 +30,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 ### Changed
 
 - The setup guide's test payment, and the "Last captured" status, also count a PayNow or PayLah! transfer, not only an Apple Pay tap.
-- New app icon: a chrome K on black, with dark and tinted versions for iOS's Home Screen styles. Home shows the "Kira" wordmark at the top left in place of the title.
+- New app icon: "Kira" in silver script on black, matching the Home wordmark, with dark and tinted versions for iOS's Home Screen styles. Home shows the "Kira" wordmark at the top left in place of the title.
 - The amount in Add Expense is typed on the iPhone's own number pad instead of a large keypad that took half the screen. Add Expense sits just above the keyboard.
 
 - Home shows one "things to check" card instead of a banner each for Review and transfers. It goes through Review, then the transfers, and says "All caught up" when done.
@@ -48,7 +48,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 ### Fixed
 
 - Paying a shop by scanning a PayLah! QR code is now logged. Its email says "Scan & Pay Transfer", which Kira didn't recognise, and names a shop rather than a person.
-- Kira's notifications showed a blank icon on iPhones that had Kira installed before it had an app icon. The build number is now 2, so iOS picks up the icon.
+- Kira's notifications showed a blank icon on iPhones that had Kira installed before it had an app icon. The build number is raised with each icon change, so iOS picks up the new one.
 - The "payment logged" confirmation now appears as a banner at the top of the screen instead of going silently to Notification Center.
 - Apple Pay payments are logged again when the phone is locked. Since the Live Activity was added, the Wallet automation could stop before reaching Kira, so the payment was never logged and no notification appeared.
 - Kira no longer crashes after you add an expense in a category that isn't on the "By Category" chart yet. The expense was always saved.
