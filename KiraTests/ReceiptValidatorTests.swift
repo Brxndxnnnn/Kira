@@ -108,7 +108,29 @@ struct ReceiptValidatorTests {
 
     @Test func missingFiguresAreFlaggedNotGuessed() {
         let found = codes(RawExtraction(items: [], subtotal: nil, total: nil))
-        #expect(found.isSuperset(of: [.noItems, .missingSubtotal, .missingTotal]))
+        #expect(found.isSuperset(of: [.noItems, .missingTotal]))
+    }
+
+    @Test func aMissingSubtotalMattersOnlyWithCharges() {
+        let plain = RawExtraction(items: [.init(name: "Laksa", total: 6.50)], subtotal: nil, total: 6.50)
+        #expect(!codes(plain).contains(.missingSubtotal))
+        #expect(codes(plain).isEmpty)
+        let charged = RawExtraction(items: [.init(name: "Laksa", total: 6.50)], subtotal: nil,
+                                    charges: [.init(label: "GST", rate: 0.09, amount: 0.59)], total: 7.09)
+        #expect(codes(charged).contains(.missingSubtotal))
+    }
+
+    @Test func withoutASubtotalTheTotalIsStillChecked() {
+        let wrong = RawExtraction(items: [.init(name: "Laksa", total: 6.50)], subtotal: nil, total: 9.00)
+        #expect(codes(wrong).contains(.totalMismatch))
+    }
+
+    @Test func aPrintedItemCountIsChecked() {
+        var receipt = RawExtraction(items: [.init(name: "Kopi", qty: 2, total: 3.60), .init(name: "Laksa", total: 6.50)], subtotal: 10.10, total: 10.10)
+        receipt.printedItemCount = 3
+        #expect(!codes(receipt).contains(.itemCountMismatch))
+        receipt.printedItemCount = 4
+        #expect(codes(receipt).contains(.itemCountMismatch))
     }
 
     @Test func toleranceFollowsTheCurrencysMinorUnit() {

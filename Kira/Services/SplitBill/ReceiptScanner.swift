@@ -33,7 +33,16 @@ struct ReceiptScanner {
         do {
             let raw = try await extractor.extract(imageData: prepared)
             let elapsed = ContinuousClock.now - started
-            Self.log.info("receipt read lines=\(raw.lines.count) items=\(raw.items.count) ms=\(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)")
+            // Shapes and counts only, never names, amounts bought or the image: enough to
+            // see which readings are winning and how often receipts fail to add up.
+            let included = raw.lines.filter { $0.kind == .includedCharge }.count
+            let delta = raw.reconciliationDelta.map { "\($0)" } ?? "none"
+            Self.log.info("""
+                receipt read lines=\(raw.lines.count) items=\(raw.items.count) \
+                convention=\(raw.priceConvention.rawValue, privacy: .public) included_tax=\(included) \
+                delta=\(delta, privacy: .public) printed_count=\(raw.printedItemCount ?? -1) \
+                ms=\(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+                """)
             return .read(raw, image: prepared)
         } catch {
             Self.log.error("receipt extraction failed: \(String(describing: error), privacy: .public)")

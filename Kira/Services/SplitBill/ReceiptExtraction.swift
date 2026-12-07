@@ -35,12 +35,22 @@ nonisolated struct RawExtraction: Equatable, Sendable {
     /// Every printed line and what it was taken to be, for the check-the-scan
     /// screen. Empty when the extractor doesn't work line by line.
     var lines: [ReceiptLine] = []
+    /// Whether a price printed beside a quantity is the line's total or the price
+    /// of one. Receipts disagree using the same "x2"; the reconciler picks the
+    /// one that adds up, and the user can change it.
+    var priceConvention: PriceConvention = .lineTotal
+    /// An item count printed on the receipt ("Total Qty: 5"), used as a check.
+    var printedItemCount: Int?
+    /// How far the chosen reading is from adding up (items vs subtotal, plus
+    /// charges vs total). 0 when it reconciles; nil when nothing was printed to
+    /// check against.
+    var reconciliationDelta: Decimal?
 
     /// Rebuilds items, charges, subtotal and total from `lines` after the user
     /// has changed what some lines are.
     mutating func reassemble() {
         guard !lines.isEmpty else { return }
-        let parts = ReceiptTextParser.assemble(lines)
+        let parts = ReceiptTextParser.assemble(lines, convention: priceConvention)
         items = parts.items
         charges = parts.charges
         subtotal = parts.subtotal
@@ -77,16 +87,24 @@ nonisolated struct RawExtraction: Equatable, Sendable {
     }
 }
 
+nonisolated enum PriceConvention: String, Sendable, CaseIterable {
+    /// "2 x Kopi  3.60": 3.60 for both.
+    case lineTotal
+    /// "Kopi x2  1.80": 1.80 each, 3.60 for both.
+    case unitPrice
+}
+
 /// One printed line of a receipt and what it was taken to be.
 nonisolated struct ReceiptLine: Identifiable, Equatable, Sendable {
     nonisolated enum Kind: String, CaseIterable, Sendable {
-        case item, subtotal, charge, total, ignored
+        case item, subtotal, charge, includedCharge, total, ignored
 
         var label: String {
             switch self {
             case .item: "Item"
             case .subtotal: "Subtotal"
             case .charge: "Tax / charge"
+            case .includedCharge: "Tax included"
             case .total: "Total"
             case .ignored: "Ignore"
             }
@@ -103,6 +121,9 @@ nonisolated struct ReceiptLine: Identifiable, Equatable, Sendable {
     /// The amount before the price, when two are printed ("2 x 1.80  3.60").
     let unitPrice: Decimal?
     var kind: Kind
+    /// A quantity printed on a line of its own ("(2x)", a "− 2 +" stepper),
+    /// which wins over one in the name.
+    var quantity: Int? = nil
 }
 
 /// Turns a receipt photo into a `RawExtraction`.

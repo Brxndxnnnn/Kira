@@ -119,12 +119,35 @@ struct ReceiptReviewView: View {
                 figure(charge.label, charge.amount, verbatim: true)
             }
             figure("Total", extraction.total, bold: true)
+            if hasQuantities {
+                Picker("Prices beside a quantity are", selection: Binding(
+                    get: { extraction.priceConvention },
+                    set: { extraction.priceConvention = $0; extraction.reassemble() }
+                )) {
+                    Text("For the line").tag(PriceConvention.lineTotal)
+                    Text("Each").tag(PriceConvention.unitPrice)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityHint("Whether 'Kopi x2  1.80' means 1.80 for both, or 1.80 each")
+            }
+            if addsUp {
+                Label("The figures add up.", systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            }
             ForEach(warnings, id: \.self) { warning in
                 Label(warning.code.message, systemImage: warning.code.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(warning.code.isError ? .red : .orange)
             }
         }
+    }
+
+    private var hasQuantities: Bool { extraction.items.contains { $0.qty > 1 } }
+
+    /// Items match the subtotal and the charges make the total, with nothing to warn about.
+    private var addsUp: Bool {
+        extraction.total != nil && !extraction.items.isEmpty && warnings.isEmpty
     }
 
     private func figure(_ label: String, _ value: Decimal?, bold: Bool = false, verbatim: Bool = false) -> some View {
@@ -205,6 +228,7 @@ struct ReceiptReviewView: View {
         case .item: "checkmark.circle.fill"
         case .subtotal: "sum"
         case .charge: "percent"
+        case .includedCharge: "info.circle"
         case .total: "equal.circle.fill"
         case .ignored: "circle"
         }

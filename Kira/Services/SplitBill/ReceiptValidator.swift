@@ -12,6 +12,7 @@ nonisolated struct ReceiptWarning: Hashable, Sendable {
         case missingTotal = "missing_total"
         case noItems = "no_items"
         case itemExceedsTotal = "item_exceeds_total"
+        case itemCountMismatch = "item_count_mismatch"
         // Bounds: the figures can't be right. Must be fixed before the bill is ready.
         case negativeValue = "negative_value"
         case totalAboveCeiling = "total_above_ceiling"
@@ -32,11 +33,12 @@ nonisolated struct ReceiptWarning: Hashable, Sendable {
             case .itemsSumMismatch: "The items don't add up to the subtotal."
             case .totalMismatch: "The subtotal and charges don't add up to the total."
             case .paymentMismatch: "The receipt total is different from the amount you paid."
-            case .currencyMismatch: "The receipt's currency is different from the one you paid in. If it's wrong, change it under Totals → Edit."
-            case .missingSubtotal: "No subtotal was found, so charges can't be shared out. Each person pays their items as printed."
+            case .currencyMismatch: "The receipt's currency is different from the one you paid in."
+            case .missingSubtotal: "No subtotal was found, so the items' sum is used to share the charges."
             case .missingTotal: "No total was found."
             case .noItems: "No items were found. Add them by hand."
             case .itemExceedsTotal: "An item costs more than the whole bill."
+            case .itemCountMismatch: "The receipt prints a different number of items from the ones found."
             case .negativeValue: "A price is negative. Discounts aren't supported yet, so fix or remove it."
             case .totalAboveCeiling: "The total is unrealistically large."
             case .rateOutOfRange: "A charge has a rate outside 0–100%."
@@ -109,7 +111,8 @@ nonisolated enum ReceiptValidator {
 
         // Presence.
         if items.isEmpty { flag(.noItems, "") }
-        if extraction.subtotal == nil || extraction.subtotal == 0 { flag(.missingSubtotal, "") }
+        // A subtotal only matters when there are charges to share out.
+        if (extraction.subtotal == nil || extraction.subtotal == 0) && !extraction.charges.isEmpty { flag(.missingSubtotal, "") }
         if extraction.total == nil { flag(.missingTotal, "") }
 
         // Arithmetic, with two minor units of slack per item for printed rounding.
@@ -124,6 +127,16 @@ nonisolated enum ReceiptValidator {
             if gap > minor * 2 {
                 flag(.totalMismatch, "subtotal \(subtotal) + charges \(chargesSum) vs total \(total)")
             }
+        }
+        if (extraction.subtotal == nil || extraction.subtotal == 0), !items.isEmpty, let total = extraction.total {
+            let gap = abs(itemsSum + chargesSum - total)
+            if gap > minor * 2 * Decimal(items.count) {
+                flag(.totalMismatch, "items \(itemsSum) + charges \(chargesSum) vs total \(total)")
+            }
+        }
+        if let printed = extraction.printedItemCount, !items.isEmpty {
+            let found = items.reduce(0) { $0 + $1.qty }
+            if printed != found { flag(.itemCountMismatch, "printed \(printed) vs found \(found)") }
         }
         if let paidAmount, let total = extraction.total, abs(paidAmount - total) > minor * 2 {
             flag(.paymentMismatch, "receipt \(total) vs paid \(paidAmount)")
