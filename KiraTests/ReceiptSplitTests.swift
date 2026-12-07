@@ -60,6 +60,53 @@ struct ReceiptSplitTests {
         #expect(receipt.items[0].people.isEmpty)
     }
 
+    @Test func anItemCanBeSplitByItsQuantity() {
+        var receipt = kopiCorner()
+        receipt.toggle(1, on: 1)                      // 2 × Kopi 3.60, Person 2's
+        receipt.splitByQuantity(1, currencyCode: "SGD")
+        #expect(receipt.items.map(\.total) == [6.50, 1.80, 1.80, 4.20])
+        #expect(receipt.items.map(\.qty) == [1, 1, 1, 1])
+        #expect(receipt.items[1].unit == .init(number: 1, of: 2, groupID: 1))
+        #expect(receipt.items[2].unit == .init(number: 2, of: 2, groupID: 1))
+        // Whoever had the whole item has each piece until changed.
+        #expect(receipt.items[1].people == [1] && receipt.items[2].people == [1])
+        #expect(Set(receipt.items.map(\.id)).count == 4)
+
+        // One cup each: the amounts follow.
+        receipt.toggle(1, on: receipt.items[1].id)
+        receipt.toggle(0, on: receipt.items[1].id)
+        receipt.toggle(0, on: 0)
+        receipt.toggle(1, on: 2)
+        let result = receipt.amounts(forPeople: 2, total: 17.15, currencyCode: "SGD")
+        #expect(result.unassigned == 0)
+        #expect(result.amounts.reduce(0, +) == 17.15)
+        #expect(result.amounts == [9.95, 7.20])
+    }
+
+    @Test func splitPiecesAddUpExactly() {
+        var receipt = ReceiptSplit(ReceiptTextParser.parse(lines: ["3 x Iced Lemon Tea  17.50", "Total  17.50"]))
+        receipt.splitByQuantity(0, currencyCode: "SGD")
+        #expect(receipt.items.map(\.total) == [5.84, 5.83, 5.83])
+        #expect(receipt.itemsTotal == 17.50)
+        // A single item, or one already split, has nothing to split.
+        let before = receipt
+        receipt.splitByQuantity(receipt.items[0].id, currencyCode: "SGD")
+        #expect(receipt == before)
+    }
+
+    @Test func piecesJoinBackTogether() {
+        var receipt = kopiCorner()
+        receipt.splitByQuantity(1, currencyCode: "SGD")
+        receipt.toggle(0, on: receipt.items[1].id)
+        receipt.toggle(1, on: receipt.items[2].id)
+        receipt.joinPieces(of: 1)
+        #expect(receipt.items.map(\.total) == [6.50, 3.60, 4.20])
+        #expect(receipt.items[1].qty == 2)
+        #expect(receipt.items[1].unit == nil)
+        #expect(receipt.items[1].people == [0, 1])
+        #expect(receipt.items[1].canSplit)
+    }
+
     @Test func withoutASubtotalTheItemsStandIn() {
         var receipt = ReceiptSplit(ReceiptTextParser.parse(lines: ["Noodles  10.00", "Rice  5.00", "Total  16.50"]))
         #expect(receipt.subtotal == nil)

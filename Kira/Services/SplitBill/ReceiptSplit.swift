@@ -13,6 +13,18 @@ nonisolated struct ReceiptSplit: Equatable, Sendable {
         var total: Decimal
         /// Positions of the people who had it. Shared items are divided equally.
         var people: Set<Int> = []
+        /// Set on the pieces of an item split by its quantity: which piece this
+        /// is (1-based), out of how many, and the item it came from.
+        var unit: Unit?
+
+        nonisolated struct Unit: Equatable, Sendable {
+            let number: Int
+            let of: Int
+            let groupID: Int
+        }
+
+        /// A quantity above 1 that hasn't been split yet.
+        var canSplit: Bool { qty > 1 && unit == nil }
     }
 
     var items: [Item]
@@ -43,6 +55,41 @@ nonisolated struct ReceiptSplit: Equatable, Sendable {
     mutating func giveToEveryone(_ itemID: Int, count: Int) {
         guard let index = items.firstIndex(where: { $0.id == itemID }) else { return }
         items[index].people = Set(0..<count)
+    }
+
+    /// Turns "2 × Plain Prata $2.00" into two items of $1.00, so each can go to a
+    /// different person. The pieces add up to the item exactly: leftover cents go
+    /// to the first pieces ($17.50 in three is 5.84, 5.83, 5.83). Whoever had
+    /// the whole item has each piece.
+    mutating func splitByQuantity(_ itemID: Int, currencyCode: String) {
+        guard let index = items.firstIndex(where: { $0.id == itemID }), items[index].canSplit else { return }
+        let item = items[index]
+        let digits = Money.minorUnitDigits(for: currencyCode)
+        let minor = Decimal(sign: .plus, exponent: -digits, significand: 1)
+        var exact = item.total / Decimal(item.qty) / minor
+        var whole = Decimal()
+        NSDecimalRound(&whole, &exact, 0, .down)
+        let base = whole * minor
+        let leftover = NSDecimalNumber(decimal: (item.total - base * Decimal(item.qty)) / minor).intValue
+        var nextID = (items.map(\.id).max() ?? 0) + 1
+        let pieces = (0..<item.qty).map { number -> Item in
+            defer { nextID += 1 }
+            return Item(id: nextID, name: item.name, qty: 1, total: base + (number < leftover ? minor : 0),
+                        people: item.people, unit: .init(number: number + 1, of: item.qty, groupID: item.id))
+        }
+        items.replaceSubrange(index...index, with: pieces)
+    }
+
+    /// Puts the pieces of a split item back together. Everyone who had any piece
+    /// shares the whole item.
+    mutating func joinPieces(of groupID: Int) {
+        let pieces = items.filter { $0.unit?.groupID == groupID }
+        guard let first = pieces.first, let index = items.firstIndex(where: { $0.unit?.groupID == groupID }) else { return }
+        let joined = Item(id: groupID, name: first.name, qty: pieces.count,
+                          total: pieces.reduce(Decimal.zero) { $0 + $1.total },
+                          people: pieces.reduce(into: Set<Int>()) { $0.formUnion($1.people) })
+        items.removeAll { $0.unit?.groupID == groupID }
+        items.insert(joined, at: index)
     }
 
     /// After people are removed from the sheet, forgets them on every item.

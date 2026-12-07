@@ -152,12 +152,32 @@ struct SplitBillSheet: View {
     private func receiptRow(_ item: ReceiptSplit.Item) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: item.qty > 1 ? "\(item.qty) × \(item.name)" : item.name)
-                    .font(.subheadline.weight(.medium))
+                Group {
+                    if let unit = item.unit {
+                        Text(verbatim: item.name) + Text(" · \(unit.number) of \(unit.of)").foregroundStyle(.secondary)
+                    } else {
+                        Text(verbatim: item.qty > 1 ? "\(item.qty) × \(item.name)" : item.name)
+                    }
+                }
+                .font(.subheadline.weight(.medium))
                 Spacer(minLength: Theme.Spacing.s)
                 Text(Money.format(item.total, currency: expense.currencyCode))
                     .font(.subheadline)
                     .monospacedDigit()
+            }
+            if item.canSplit {
+                Button("Split into \(item.qty)", systemImage: "square.split.2x1") {
+                    receipt?.splitByQuantity(item.id, currencyCode: expense.currencyCode)
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderless)
+                .accessibilityHint("Makes one item for each, so different people can have them")
+            } else if let unit = item.unit, unit.number == 1 {
+                Button("Join \(unit.of) Back Together", systemImage: "arrow.triangle.merge") {
+                    receipt?.joinPieces(of: unit.groupID)
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderless)
             }
             FlowLayout(spacing: 6) {
                 ForEach(0..<count, id: \.self) { person in

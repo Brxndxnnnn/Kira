@@ -119,17 +119,6 @@ struct ReceiptReviewView: View {
                 figure(charge.label, charge.amount, verbatim: true)
             }
             figure("Total", extraction.total, bold: true)
-            if hasQuantities {
-                Picker("Prices beside a quantity are", selection: Binding(
-                    get: { extraction.priceConvention },
-                    set: { extraction.priceConvention = $0; extraction.reassemble() }
-                )) {
-                    Text("For the line").tag(PriceConvention.lineTotal)
-                    Text("Each").tag(PriceConvention.unitPrice)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityHint("Whether 'Kopi x2  1.80' means 1.80 for both, or 1.80 each")
-            }
             if addsUp {
                 Label("The figures add up.", systemImage: "checkmark.circle.fill")
                     .font(.caption)
@@ -142,8 +131,6 @@ struct ReceiptReviewView: View {
             }
         }
     }
-
-    private var hasQuantities: Bool { extraction.items.contains { $0.qty > 1 } }
 
     /// Items match the subtotal and the charges make the total, with nothing to warn about.
     private var addsUp: Bool {
