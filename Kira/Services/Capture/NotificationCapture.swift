@@ -43,3 +43,22 @@ extension RawCapture {
         service.lowercased().hasPrefix("paylah") ? payLahTransferName : "\(service) transfer"
     }
 }
+
+/// Opening DBS PayLah! from Kira. PayLah! documents no link of its own, so the
+/// likely ones are tried first and its App Store page, which offers Open when the
+/// app is installed, is the fallback.
+nonisolated enum PayLahLink {
+    static let candidates = [URL(string: "dbspaylah://")!, URL(string: "paylah://")!]
+    static let appStore = URL(string: "https://apps.apple.com/sg/app/dbs-paylah/id878528688")!
+}
+
+extension Expense {
+    /// "PayLah! payment, 7 Dec at 2:16 pm": what to look for in the app's history.
+    var awaitingAmountPrompt: String {
+        var style = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        style.locale = Money.locale
+        var time = Date.FormatStyle.dateTime.hour().minute()
+        time.locale = Money.locale
+        return "\(source.label) payment, \(date.formatted(style)) at \(date.formatted(time))"
+    }
+}

@@ -6,6 +6,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- PayLah! payments waiting for their amount are filled in one after another: each says when it was made ("PayLah! payment, 7 Dec at 2:16 pm"), has an Open PayLah! button to check History, and Save and Next opens the next one.
 - One-tap setup on iOS 27: the guide adds Kira Auto Track, a ready-made shortcut that logs Apple Pay taps and reads payment notifications from Wallet, DBS digibank, DBS PayLah! and the Gmail, Mail and Outlook apps. Setup is five pages instead of eighteen: add the shortcut, open it, turn on its two switches, allow notifications, make a payment. Before iOS 27 the guide still builds the Apple Pay automation by hand.
 - Kira's new Log Payment action takes both the notification's and the card tap's details, so one shortcut handles both. Log Apple Pay Transaction and Log Payment Notification still work for shortcuts made by hand.
 - Settings → Payment Notifications has an Add Kira Auto Track button.

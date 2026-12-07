@@ -250,6 +250,18 @@ struct NotificationPipelineTests {
         #expect(CaptureNotifier.message(for: result)?.title == "You sent money with PayLah!")
     }
 
+    /// When the amount is asked for, the payment is described by when it was made,
+    /// so it can be found in PayLah!'s History.
+    @Test func aTransferWaitingForItsAmountSaysWhenItWasMade() throws {
+        let context = try TestSupport.makeContext()
+        let expense = try #require(try ingest(NotificationSamples.payLahSentEmail, in: context)).expense
+        expense.date = TestSupport.date(2026, 12, 7, hour: 14, minute: 16)
+        let prompt = expense.awaitingAmountPrompt
+        #expect(prompt.hasPrefix("PayLah! payment, 7 Dec at "))
+        #expect(prompt.contains("2:16"))
+        #expect(PayLahLink.appStore.host == "apps.apple.com")
+    }
+
     @Test func transfersOutAskWhatTheyWereFor() throws {
         let context = try TestSupport.makeContext()
         let food = try TestSupport.category("Food & Drink", in: context)
