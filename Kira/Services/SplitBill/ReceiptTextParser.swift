@@ -31,6 +31,7 @@ nonisolated enum ReceiptLineBuilder {
     /// its name, which used to bind it to the line above.
     static func positionedLines(from fragments: [RecognizedFragment]) -> [(text: String, midY: CGFloat)] {
         let sorted = fragments
+            .map { RecognizedFragment(text: ReceiptTextParser.joinSplitDecimals($0.text), box: $0.box, confidence: $0.confidence) }
             .filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
             .filter { !isJunk($0) }
             .sorted { $0.box.midY > $1.box.midY }
@@ -127,7 +128,7 @@ nonisolated enum ReceiptLineBuilder {
 nonisolated enum ReceiptTextParser {
     static func parse(lines rawLines: [String]) -> RawExtraction {
         let lines = rawLines
-            .map { foldLookalikes($0.trimmingCharacters(in: .whitespaces)) }
+            .map { joinSplitDecimals(foldLookalikes($0.trimmingCharacters(in: .whitespaces))) }
             .filter { !$0.isEmpty }
         let fullText = lines.joined(separator: "\n")
 
@@ -333,6 +334,16 @@ nonisolated enum ReceiptTextParser {
             guard var value = Decimal(string: "\(digits).\(match.output.3)", locale: Locale(identifier: "en_US_POSIX")) else { return nil }
             if match.output.1 != nil || match.output.4 != nil { value = -value }
             return Amount(value: value, range: match.range)
+        }
+    }
+
+    /// "$16. 80" and "$16, 80" as "$16.80" and "$16,80": thermal print and the
+    /// recogniser often leave a gap after the decimal point. Only after a currency
+    /// sign, so "Table 3. 15 people" stays as it is.
+    static func joinSplitDecimals(_ text: String) -> String {
+        guard text.contains(where: { "$€£".contains($0) }) else { return text }
+        return text.replacing(/([$€£]\s?\d{1,7})([.,])\s(\d{2})(?!\d)/) { match in
+            "\(match.output.1)\(match.output.2)\(match.output.3)"
         }
     }
 

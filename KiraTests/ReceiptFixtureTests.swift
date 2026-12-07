@@ -57,6 +57,29 @@ struct ReceiptFixtureTests {
         #expect(arithmeticWarnings(raw).isEmpty)
     }
 
+    /// The real Mufiz receipt (photo, 7 Dec 2026), read by both recognisers. Each
+    /// price is printed at the top of its box, nearly a row above its name; the
+    /// document reader's own table paired $2.00 with "Date & Time" and merged
+    /// Plain and Egg Prata. "Total Items: 8" counts the pieces.
+    @Test(arguments: [ReceiptFixtureData.mufizPhotoVision, ReceiptFixtureData.mufizPhotoDocument])
+    func mufizPhoto(observations: String) throws {
+        let raw = try read(observations)
+        #expect(items(raw) == [
+            Expected(name: "Plain Prata", qty: 2, total: 2.00),
+            Expected(name: "Egg Prata", qty: 2, total: 4.00),
+            Expected(name: "Plaster Prata", qty: 1, total: 2.00),
+            Expected(name: "Bomb Prata (2 pcs)", qty: 1, total: 4.00),
+            Expected(name: "Ice Teh Cino", qty: 1, total: 3.00),
+            Expected(name: "Plain Dosai", qty: 1, total: 1.80),
+        ])
+        #expect(raw.subtotal == Decimal(string: "16.80"))
+        #expect(raw.total == Decimal(string: "16.80"))
+        #expect(raw.printedItemCount == 8)
+        #expect(raw.priceConvention == .lineTotal)
+        #expect(raw.reconciliationDelta == 0)
+        #expect(arithmeticWarnings(raw).isEmpty)
+    }
+
     /// Chinese on its own line under the English name, "x2" priced for the line,
     /// "10串" a pack size, service charge then GST on top.
     @Test func maLa() throws {
@@ -190,6 +213,21 @@ struct ReceiptReadingTests {
         let raw = ReceiptTextParser.parse(lines: ["Laksa  10.00", "Subtotal  10.00", "GST 9%  0.90", "Total  10.90"])
         #expect(raw.charges.map(\.amount) == [0.90])
         #expect(raw.reconciliationDelta == 0)
+    }
+
+    @Test func decimalsSplitByAGapAreJoined() {
+        #expect(ReceiptTextParser.joinSplitDecimals("Total Amount  $16. 80") == "Total Amount  $16.80")
+        #expect(ReceiptTextParser.joinSplitDecimals("Sub Total  $16, 80") == "Sub Total  $16,80")
+        #expect(ReceiptTextParser.joinSplitDecimals("Table 3. 15 people") == "Table 3. 15 people")
+    }
+
+    @Test func theReadingCloserToAddingUpWins() {
+        var off = RawExtraction(); off.reconciliationDelta = 2
+        var exact = RawExtraction(); exact.reconciliationDelta = 0
+        let unchecked = RawExtraction()
+        #expect(ReceiptReconciler.closerToAddingUp(off, exact).reconciliationDelta == 0)
+        #expect(ReceiptReconciler.closerToAddingUp(unchecked, off).reconciliationDelta == 2)
+        #expect(ReceiptReconciler.closerToAddingUp(exact, off).reconciliationDelta == 0)
     }
 
     @Test func rulesAndLonePrices() {

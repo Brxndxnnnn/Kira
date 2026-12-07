@@ -55,6 +55,17 @@ nonisolated enum ReceiptReconciler {
         return best?.choice ?? Choice(convention: .lineTotal, includedChargeIDs: [], delta: nil)
     }
 
+    /// Of two readings of the same receipt (say, from two recognisers), the one
+    /// closer to adding up. A reading with nothing to check against loses to one
+    /// that can be checked; on a tie the first wins.
+    static func closerToAddingUp(_ first: RawExtraction, _ second: RawExtraction) -> RawExtraction {
+        switch (first.reconciliationDelta, second.reconciliationDelta) {
+        case let (a?, b?): return b < a ? second : first
+        case (nil, _?): return second
+        default: return first
+        }
+    }
+
     /// An item whose price could be read either way: a quantity above 1 and a
     /// single price printed.
     private static func needsConvention(_ line: ReceiptLine) -> Bool {
