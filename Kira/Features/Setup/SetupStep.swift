@@ -55,11 +55,11 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
     var detail: String {
         switch self {
         case .addShortcut:
-            "Kira logs payments with a ready-made shortcut. Tap the button below, then Add Shortcut. It covers Apple Pay taps and notifications from Wallet, DBS and Gmail; apps you don't have are skipped."
+            "Kira logs payments with a ready-made shortcut. Tap the button below, then Add Shortcut. It covers Apple Pay taps and notifications from Wallet, DBS and your mail app; apps you don't have are skipped."
         case .openShortcut:
             "Shortcuts adds it switched off. Touch and hold Kira Auto Track, tap Edit, then Edit again."
         case .turnOnTriggers:
-            "Tap the arrow on each trigger and switch Automation on (some iPhones say Enabled). Leave Notify off, then tap back to save."
+            "Tap the arrow on each trigger and switch Automation on (some iPhones say Enabled). Leave Notify off, then tap back to save. Bank emails in a mail app other than Gmail, Mail or Outlook? Tap + in the first trigger to add it."
         case .newShortcut:
             "Kira logs payments through an automation in Apple's Shortcuts app. You set it up once. Open Shortcuts and tap + at the bottom of All Shortcuts."
         case .tapEdit:
@@ -114,20 +114,20 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
             [
                 SetupScreenshot(
                     asset: "SetupLinkTriggersOff",
-                    crop: CGRect(x: 0, y: 0.130, width: 1, height: 0.490),
-                    highlight: CGRect(x: 0.840, y: 0.290, width: 0.090, height: 0.040),
+                    crop: CGRect(x: 0, y: 0.130, width: 1, height: 0.520),
+                    highlight: CGRect(x: 0.490, y: 0.328, width: 0.085, height: 0.040),
                     caption: "Both triggers say Automation is turned off. Tap the arrow at the end of the first one."
                 ),
                 SetupScreenshot(
                     asset: "SetupLinkFirstOn",
-                    crop: CGRect(x: 0, y: 0.130, width: 1, height: 0.490),
-                    highlight: CGRect(x: 0.040, y: 0.342, width: 0.920, height: 0.050),
+                    crop: CGRect(x: 0, y: 0.130, width: 1, height: 0.550),
+                    highlight: CGRect(x: 0.040, y: 0.379, width: 0.920, height: 0.049),
                     caption: "Switch Automation on. Leave Notify off."
                 ),
                 SetupScreenshot(
                     asset: "SetupLinkBothOn",
-                    crop: CGRect(x: 0, y: 0.470, width: 1, height: 0.350),
-                    highlight: CGRect(x: 0.040, y: 0.693, width: 0.920, height: 0.050),
+                    crop: CGRect(x: 0, y: 0.170, width: 1, height: 0.380),
+                    highlight: CGRect(x: 0.040, y: 0.426, width: 0.920, height: 0.049),
                     caption: "Tap the arrow after \"tapped\" and switch that Automation on too. Then tap back, top left, to save."
                 ),
             ]
@@ -250,7 +250,7 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
 
     /// Kira Auto Track on iCloud. Changing the shortcut means sharing it again and
     /// putting the new link here.
-    static let autoTrackURL = URL(string: "https://www.icloud.com/shortcuts/e1239403d8ab4cb58caeb36cf7047cf8")!
+    static let autoTrackURL = URL(string: "https://www.icloud.com/shortcuts/944da308d20a4141a6c05aea09cbd66d")!
 }
 
 /// One screenshot of the Shortcuts app, with the part worth showing and the thing to tap.
