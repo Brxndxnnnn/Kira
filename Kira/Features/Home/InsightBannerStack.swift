@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// Home's banner: one card at a time, with the edges of the cards still to come
-/// peeking out underneath. The tick tile shows how many are left; ticking lifts
-/// the front card away and the next one rises into its place. Ticking the last
+/// peeking out underneath. Swiping sends the front card to the back, to browse;
+/// the tick tile shows how many are left, and ticking lifts the front card away
+/// for the day as the next one rises into its place. Ticking the last
 /// one plays "You're all set." and folds the banner away. A ticked card stays
 /// hidden for the rest of the day.
 struct InsightBannerStack: View {
@@ -15,6 +16,11 @@ struct InsightBannerStack: View {
     /// The last card was ticked: showing "You're all set." before folding away.
     @State private var isFinishing = false
     @State private var checkProgress: CGFloat = 0
+    /// Card ids, front first, once a swipe has sent cards to the back.
+    @State private var order: [String] = []
+    /// How far each card has been dragged sideways.
+    @State private var dragOffsets: [String: CGFloat] = [:]
+    @State private var dragAxis: Axis?
 
     /// How many card edges peek out below the front card, at most.
     private static let maxPeeks = 2
@@ -42,41 +48,64 @@ struct InsightBannerStack: View {
 
     private var dismissed: DismissedBanners { DismissedBanners(raw: dismissedRaw, now: now) }
     private var visible: [InsightBanner] { dismissed.visible(banners) }
-    private var current: InsightBanner? { visible.first }
+
+    /// Today's banners front first, after any swipes sent cards to the back.
+    private var stack: [InsightBanner] {
+        let banners = visible
+        let known = order.compactMap { id in banners.first { $0.id == id } }
+        return known + banners.filter { !order.contains($0.id) }
+    }
+    private var current: InsightBanner? { stack.first }
     private var peekCount: Int { isFinishing ? 0 : min(max(visible.count - 1, 0), Self.maxPeeks) }
 
     var body: some View {
-        if !visible.isEmpty || isFinishing {
-            HStack(alignment: .top, spacing: Theme.Spacing.m) {
-                ZStack {
-                    if let current, !isFinishing {
-                        page(current)
-                            .id(current.id)
-                            .transition(reduceMotion ? .opacity : Self.cardSwap)
-                    }
-                    if isFinishing {
-                        allSet.transition(.opacity)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-
-                tickTile
+        if let front = current {
+            ZStack(alignment: .bottom) {
+                peeks
+                frontCard(front)
+                    .id(front.id)
+                    .zIndex(1)
+                    .transition(reduceMotion ? .opacity : Self.cardSwap)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, Theme.Spacing.xl)
-            .frame(minHeight: 140)
-            .background(alignment: .bottom) { cardStack }
             .padding(.bottom, CGFloat(peekCount) * Self.peekStep)
             .sensoryFeedback(.success, trigger: isFinishing) { _, finishing in finishing }
-            .sensoryFeedback(.impact(weight: .light), trigger: visible.count)
+            .sensoryFeedback(.impact(weight: .light), trigger: current?.id)
         }
     }
 
     // MARK: - Card
 
-    /// The front card's surface, with the cards behind it peeking out below,
-    /// each a little narrower and fainter.
-    private var cardStack: some View {
+    /// The front card follows a sideways drag with a slight tilt. Let go far
+    /// enough and it flies off and tucks under the stack; otherwise it springs
+    /// back. With one card left there's nothing to browse, so it only stretches.
+    private func frontCard(_ banner: InsightBanner) -> some View {
+        let offset = dragOffsets[banner.id] ?? 0
+        return HStack(alignment: .top, spacing: Theme.Spacing.m) {
+            ZStack {
+                page(banner)
+                    .opacity(isFinishing ? 0 : 1)
+                if isFinishing {
+                    allSet.transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+
+            tickTile
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, Theme.Spacing.xl)
+        .frame(minHeight: 140)
+        .background(Color.kiraSurface, in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+        .shadow(color: .black.opacity(offset == 0 ? 0 : 0.1), radius: 14, y: 6)
+        .offset(x: offset)
+        .rotationEffect(.degrees(Double(offset / 28)), anchor: .bottom)
+        .simultaneousGesture(swipe(banner), isEnabled: !isFinishing)
+        .accessibilityAction(named: "Next card") { sendToBack(banner) }
+    }
+
+    /// The cards behind the front one, peeking out below, each a little
+    /// narrower and fainter. They fill the front card's size.
+    private var peeks: some View {
         ZStack(alignment: .bottom) {
             ForEach((0..<peekCount).reversed(), id: \.self) { index in
                 let depth = CGFloat(index + 1)
@@ -86,8 +115,56 @@ struct InsightBannerStack: View {
                     .offset(y: Self.peekStep * depth)
                     .transition(.opacity.combined(with: .offset(y: -Self.peekStep)))
             }
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(Color.kiraSurface)
+        }
+    }
+
+    // MARK: - Swipe
+
+    /// Sideways only: a mostly vertical drag is left to the page's scrolling.
+    private func swipe(_ banner: InsightBanner) -> some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { value in
+                if dragAxis == nil {
+                    dragAxis = abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
+                }
+                guard dragAxis == .horizontal else { return }
+                let width = value.translation.width
+                dragOffsets[banner.id] = visible.count > 1 ? width : width * 0.25
+            }
+            .onEnded { value in
+                defer { dragAxis = nil }
+                guard dragAxis == .horizontal else { return }
+                let width = value.translation.width
+                let flung = abs(width) > 90 || abs(value.predictedEndTranslation.width) > 260
+                if flung, visible.count > 1 {
+                    flyOff(banner, toTheRight: width > 0)
+                } else {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+                        dragOffsets[banner.id] = 0
+                    }
+                }
+            }
+    }
+
+    private func flyOff(_ banner: InsightBanner, toTheRight: Bool) {
+        withAnimation(.easeOut(duration: 0.18)) {
+            dragOffsets[banner.id] = toTheRight ? 520 : -520
+        }
+        Task {
+            // Bring the next card up while this one is still on its way out.
+            try? await Task.sleep(for: .seconds(0.08))
+            sendToBack(banner)
+            // Its view is gone by now; forget the offset so it returns centred.
+            try? await Task.sleep(for: .seconds(0.6))
+            dragOffsets[banner.id] = nil
+        }
+    }
+
+    private func sendToBack(_ banner: InsightBanner) {
+        guard visible.count > 1 else { return }
+        let ids = stack.map(\.id)
+        withAnimation(Theme.Motion.resolve(.spring(response: 0.5, dampingFraction: 0.84), reduceMotion: reduceMotion)) {
+            order = ids.filter { $0 != banner.id } + [banner.id]
         }
     }
 
@@ -137,10 +214,10 @@ struct InsightBannerStack: View {
     /// rises from the card behind it.
     private static let cardSwap = AnyTransition.asymmetric(
         insertion: .modifier(
-            active: CardLift(offset: 22, scale: 0.97, blur: 6, opacity: 0),
+            active: CardLift(offset: 16, scale: 0.94, blur: 4, opacity: 0),
             identity: CardLift()
         )
-        .animation(.spring(response: 0.5, dampingFraction: 0.84).delay(0.12)),
+        .animation(.spring(response: 0.45, dampingFraction: 0.84).delay(0.05)),
         removal: .modifier(
             active: CardLift(offset: -26, scale: 0.94, blur: 8, opacity: 0),
             identity: CardLift()
