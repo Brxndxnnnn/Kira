@@ -17,7 +17,7 @@ struct ReceiptReviewView: View {
     }
 
     private var warnings: [ReceiptWarning] {
-        ReceiptValidator.validate(extraction.sanitized(), currency: currency)
+        ReceiptValidator.validate(extraction.sanitized(), currency: currency, paidCurrency: paymentCurrency)
             .filter { $0.code != .missingSubtotal || extraction.items.isEmpty == false }
     }
 
@@ -52,7 +52,8 @@ struct ReceiptReviewView: View {
                     onUse(confirmed)
                 }
                 .buttonStyle(KiraProminentButtonStyle())
-                .disabled(extraction.items.isEmpty)
+                // Errors (a negative price, a rate out of range…) must be fixed first.
+                .disabled(extraction.items.isEmpty || warnings.contains { $0.code.isError })
                 Button("Type the Amounts Instead", action: onEnterManually)
                     .font(.footnote)
             }

@@ -424,18 +424,28 @@ nonisolated enum ReceiptTextParser {
     /// drinks, and never when a unit follows it ("6 pcs Gyoza").
     static func quantity(in label: String) -> (Int, String) {
         let trimmed = label.trimmingCharacters(in: .whitespaces)
-        if let match = trimmed.firstMatch(of: /^(\d{1,2})\s?[xX×@]\s?(.+)$/), let qty = Int(match.output.1), qty > 0 {
+        // "2 x Rice", "2x Rice", "2 @ Rice". An x only counts when a space or digit
+        // follows it, so "2 Xiao Long Bao" and "2 XO Fried Rice" keep their names.
+        if let match = trimmed.firstMatch(of: /^(\d{1,2})\s?(?:[xX](?=[\s\d])|[×@])\s?(.+)$/), let qty = Int(match.output.1), qty > 0 {
             return (qty, String(match.output.2).trimmingCharacters(in: .whitespaces))
         }
-        if let match = trimmed.firstMatch(of: /^(.+?)\s*[(\[]?\s*(?:[xX×]\s?(\d{1,2})|(\d{1,2})\s?[xX×])\s*[)\]]?$/),
+        // "Rice x2", "Rice (2x)". The x must start its own word, so the x of
+        // "Pepsi Max 2" isn't taken for one.
+        if let match = trimmed.firstMatch(of: /^(.+?)(?:\s+|\s*[(\[])\s*(?:[xX×]\s?(\d{1,2})|(\d{1,2})\s?[xX×])\s*[)\]]?$/),
            let qty = Int(match.output.2 ?? match.output.3 ?? ""), qty > 0 {
             return (qty, String(match.output.1).trimmingCharacters(in: .whitespaces))
         }
         if let match = trimmed.firstMatch(of: /^(\d{1,2})\s+(.+)$/), let qty = Int(match.output.1), (1...20).contains(qty),
-           String(match.output.2).firstMatch(of: packUnits) == nil {
+           String(match.output.2).firstMatch(of: packUnits) == nil,
+           trimmed.firstMatch(of: numberNames) == nil {
             return (qty, String(match.output.2).trimmingCharacters(in: .whitespaces))
         }
         return (1, label)
+    }
+
+    /// Names that start with a number that isn't a quantity: "7 Up", "3 in 1", "1 for 1".
+    private static var numberNames: Regex<Substring> {
+        /^(?i)\d{1,2}\s+(?:up\b|in\s+\d\b|for\s+\d\b)/
     }
 
     /// A quantity printed on a line of its own: "(2x)", "x 2", "Qty: 2", or an

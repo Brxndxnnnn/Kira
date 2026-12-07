@@ -15,7 +15,7 @@ nonisolated struct VisionReceiptExtractor: ReceiptExtractor {
     /// Languages found on receipts in Singapore and nearby, English first. Only the
     /// ones this device's Vision supports are used (Tamil, for one, isn't available).
     static let preferredLanguages = [
-        "en-US", "zh-Hans", "zh-Hant", "ms-MY", "id-ID", "ja-JP", "ko-KR", "th-TH", "vi-VT",
+        "en-US", "zh-Hans", "zh-Hant", "ms-MY", "id-ID", "ja-JP", "ko-KR", "th-TH", "vi-VN",
     ]
 
     private static func recognize(_ imageData: Data) throws -> [RecognizedFragment] {

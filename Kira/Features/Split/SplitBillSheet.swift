@@ -30,12 +30,12 @@ struct SplitBillSheet: View {
             _count = State(initialValue: 2)
             _isEven = State(initialValue: true)
             _names = State(initialValue: ["", ""])
-            _amountTexts = State(initialValue: amounts.map(Self.text))
+            _amountTexts = State(initialValue: amounts.map { Self.text($0, currency: expense.currencyCode) })
         } else {
             _count = State(initialValue: shares.count)
             _isEven = State(initialValue: expense.splitIsEven)
             _names = State(initialValue: shares.map(\.name))
-            _amountTexts = State(initialValue: shares.map { Self.text($0.amount) })
+            _amountTexts = State(initialValue: shares.map { Self.text($0.amount, currency: expense.currencyCode) })
         }
     }
 
@@ -229,7 +229,7 @@ struct SplitBillSheet: View {
         guard let receipt else { return }
         isEven = false
         amountTexts = receipt.amounts(forPeople: count, total: expense.amount, currencyCode: expense.currencyCode)
-            .amounts.map(Self.text)
+            .amounts.map { Self.text($0, currency: expense.currencyCode) }
     }
 
     private func shareRow(_ index: Int) -> some View {
@@ -286,7 +286,11 @@ struct SplitBillSheet: View {
         isEven ? evenAmounts.map(Optional.some) : amountTexts.prefix(count).map(SplitMath.amount(from:))
     }
 
-    private var canSave: Bool { SplitMath.isValid(total: expense.amount, amounts: amounts) }
+    private var canSave: Bool {
+        // From a receipt, every item needs someone, even a free one.
+        if let receipt, receipt.unassignedItemCount > 0 { return false }
+        return SplitMath.isValid(total: expense.amount, amounts: amounts)
+    }
 
     private func resize(to newCount: Int) {
         while names.count < newCount { names.append("") }
@@ -297,7 +301,7 @@ struct SplitBillSheet: View {
     }
 
     private func fillEvenly() {
-        amountTexts = SplitMath.evenShares(of: expense.amount, count: count).map(Self.text)
+        amountTexts = SplitMath.evenShares(of: expense.amount, count: count).map { Self.text($0, currency: expense.currencyCode) }
     }
 
     private func save() {
@@ -308,7 +312,10 @@ struct SplitBillSheet: View {
         dismiss()
     }
 
-    private static func text(_ amount: Decimal) -> String {
-        amount.formatted(.number.precision(.fractionLength(2)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+    /// At least 2 decimals, and as many as the currency uses (KWD and BHD have
+    /// 3), so a receipt split like 3.333 / 3.333 / 3.334 still adds up.
+    static func text(_ amount: Decimal, currency: String) -> String {
+        let digits = max(2, Money.minorUnitDigits(for: currency))
+        return amount.formatted(.number.precision(.fractionLength(2...digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
     }
 }

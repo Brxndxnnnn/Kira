@@ -37,7 +37,8 @@ nonisolated struct RawExtraction: Equatable, Sendable {
     var lines: [ReceiptLine] = []
     /// Whether a price printed beside a quantity is the line's total or the price
     /// of one. Receipts disagree using the same "x2"; the reconciler picks the
-    /// one that adds up, and the user can change it.
+    /// one that adds up. There's no control for it: if it picks wrong, the user
+    /// edits the item prices on the check-the-scan screen.
     var priceConvention: PriceConvention = .lineTotal
     /// An item count printed on the receipt ("Total Qty: 5"), used as a check.
     var printedItemCount: Int?

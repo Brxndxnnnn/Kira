@@ -24,7 +24,7 @@ nonisolated enum ReceiptImagePreflight {
         var message: String {
             switch self {
             case .notAnImage: "That file isn't a photo Kira can read. Use a JPEG, PNG, HEIC or WebP image."
-            case .tooLarge: "That photo is over 10 MB. Try a smaller one."
+            case .tooLarge: "That photo is over 40 MB. Try a smaller one."
             case .tooSmall: "That photo is too small to read. Take it closer to the receipt."
             case .tooBig: "That photo is too large to read. Try a smaller one."
             case .unreadable: "Kira couldn't open that photo."
@@ -32,7 +32,9 @@ nonisolated enum ReceiptImagePreflight {
         }
     }
 
-    static let maxBytes = 10 * 1024 * 1024
+    /// Generous on purpose: a 48 MP photo saved as JPEG is often 12–20 MB, and it
+    /// is scaled down when re-encoded, so only the pixel size really matters.
+    static let maxBytes = 40 * 1024 * 1024
     static let minLongEdge = 200
     static let maxLongEdge = 8192
     /// Larger pictures are scaled down when re-encoded; text recognition gains nothing above this.

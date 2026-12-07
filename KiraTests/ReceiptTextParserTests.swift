@@ -77,6 +77,21 @@ struct ReceiptTextParserTests {
         #expect(ReceiptTextParser.quantity(in: "7UP") == (1, "7UP"))
     }
 
+    @Test func namesWithAnXOrALeadingNumberStayWhole() {
+        #expect(ReceiptTextParser.quantity(in: "2 Xiao Long Bao") == (2, "Xiao Long Bao"))
+        #expect(ReceiptTextParser.quantity(in: "2 XO Fried Rice") == (2, "XO Fried Rice"))
+        #expect(ReceiptTextParser.quantity(in: "7 Up") == (1, "7 Up"))
+        #expect(ReceiptTextParser.quantity(in: "3 in 1 Coffee") == (1, "3 in 1 Coffee"))
+        #expect(ReceiptTextParser.quantity(in: "Pepsi Max 2") == (1, "Pepsi Max 2"))
+        // Real markers still read.
+        #expect(ReceiptTextParser.quantity(in: "2 x Kopi") == (2, "Kopi"))
+        #expect(ReceiptTextParser.quantity(in: "2x Kopi") == (2, "Kopi"))
+        #expect(ReceiptTextParser.quantity(in: "2×Kopi") == (2, "Kopi"))
+        #expect(ReceiptTextParser.quantity(in: "Kopi x2") == (2, "Kopi"))
+        #expect(ReceiptTextParser.quantity(in: "Kopi (2x)") == (2, "Kopi"))
+        #expect(ReceiptTextParser.quantity(in: "Kopi 2X") == (2, "Kopi"))
+    }
+
     @Test func readsNegativeAndThousandsFormats() {
         #expect(ReceiptTextParser.amounts(in: "Return (3.00)").map(\.value) == [d("-3.00")])
         #expect(ReceiptTextParser.amounts(in: "Return 3.00-").map(\.value) == [d("-3.00")])
