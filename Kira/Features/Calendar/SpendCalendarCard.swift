@@ -9,7 +9,6 @@ struct SpendCalendarCard: View {
     let now: Date
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(AppSettings.Key.monthlyBudget, store: KiraShared.defaults) private var budgetText = ""
 
     @State private var selectedDate: Date
     @State private var visibleMonth: Date
@@ -29,7 +28,7 @@ struct SpendCalendarCard: View {
         let month = isExpanded ? visibleMonth : selectedDate
         let monthStart = Calendar.current.dateInterval(of: .month, for: month)?.start ?? month
         SpendCalendarMonth(
-            month: monthStart, now: now, budget: AppSettings.budget(from: budgetText),
+            month: monthStart, now: now, budget: nil,
             selectedDate: $selectedDate, visibleMonth: $visibleMonth, isExpanded: $isExpanded
         )
         // A new month needs a new query.
@@ -217,20 +216,10 @@ private struct SpendCalendarMonth: View {
                 }
             }
 
-            if data.denominator.amount != nil {
-                HStack(spacing: Theme.Spacing.l) {
-                    legend(.under, "under")
-                    legend(.near, "near")
-                    legend(.over, "over budget")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .combine)
-                if let explanation = data.denominator.explanation() {
-                    Text("Rings fill \(explanation)")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
+            if let explanation = data.denominator.explanation() {
+                Text("Rings fill \(explanation)")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
         }
     }
@@ -271,13 +260,6 @@ private struct SpendCalendarMonth: View {
         .disabled(!interactive)
         .accessibilityLabel(summary?.accessibilityLabel() ?? "\(day.formatted(.dateTime.day().month(.wide))), nothing spent")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private func legend(_ status: BudgetStatus, _ text: String) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(status.color).frame(width: 7, height: 7)
-            Text(text)
-        }
     }
 
     private func stepMonth(_ months: Int) {

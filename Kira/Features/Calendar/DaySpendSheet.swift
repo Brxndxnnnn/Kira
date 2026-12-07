@@ -135,7 +135,7 @@ struct DaySpendSheet: View {
         let percent = Int((abs(summary.fillFraction - 1) * 100).rounded())
         switch status {
         case .over: return "\(percent)% over"
-        case .near, .under: return percent == 0 ? "on budget" : "\(percent)% under"
+        case .near, .under: return percent == 0 ? "about usual" : "\(percent)% under"
         }
     }
 }
