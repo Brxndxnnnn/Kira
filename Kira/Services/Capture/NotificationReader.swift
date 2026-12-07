@@ -158,19 +158,22 @@ nonisolated enum NotificationReader {
 
     /// The email PayLah! sends for money sent, as the mail app's notification shows it.
     /// PayLah! has no push notification for this, so the email is the only signal.
+    /// A transfer to a friend is a "PayLah! Transfer"; paying a shop by QR code is a
+    /// "PayLah! Scan & Pay Transfer", whose payee is the shop, with no mobile number.
     ///
     /// The notification shows only the start of the email, which usually stops
     /// before the amount. The amount is used only when it is visibly complete
     /// (two decimals followed by more text); "SGD1." is a number cut in half.
     private static func payLahEmail(_ text: String, now: Date) -> NotificationReading? {
-        guard text.range(of: "PayLah! Transfer", options: .caseInsensitive) != nil,
+        guard firstMatch(#"PayLah!\s+(?:Scan\s*&\s*Pay\s+)?Transfer"#, in: text) != nil,
               text.range(of: "refer to your", options: .caseInsensitive) != nil else { return nil }
 
         let amountPattern = #"Amount:\s*(SGD|S\$)\s?(\d[\d,]*\.\d{2})(?=\s)"#
         guard let amount = firstMatch(amountPattern, in: text), let value = decimal(amount[2]) else {
             return .transferWithoutAmount(service: "PayLah!", account: "PayLah!")
         }
-        let payee = firstMatch(#"To:\s*(.+?)\s*\("#, in: text).map { personName($0[1]) } ?? ""
+        // The payee runs up to a friend's "(Mobile ending …)" or, for a shop, the next sentence.
+        let payee = firstMatch(#"To:\s*(.+?)\s*(?:\(|To view|$)"#, in: text).map { personName($0[1]) } ?? ""
         let date = firstMatch(#"Date & Time:\s*"# + datePattern, in: text).flatMap { bankDate($0[1], now: now) }
         return .spent(NotificationPayment(
             amount: value, currencyCode: "SGD", counterparty: payee, account: "PayLah!", service: "PayLah!", date: date

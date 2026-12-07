@@ -23,6 +23,11 @@ enum NotificationSamples {
         app: "Gmail", title: "PayLah! Alerts", subtitle: "Transaction Alerts",
         body: "Transaction Alerts Problems viewing this email? Select \"always display images\". Transaction Ref: TF000000000000000000 Dear Sir / Madam, We refer to your PayLah! Transfer dated 06 Dec. We are"
     )
+    /// Paying a shop by scanning its PayLah! QR code (December 2026).
+    static let payLahScanAndPayEmail = PaymentNotification(
+        app: "Gmail", title: "PayLah! Alerts", subtitle: "Transaction Alerts",
+        body: "Transaction Alerts Problems viewing this email? Select \"always display images\". Transaction Ref: IPS00000000000000000 Dear Sir / Madam, We refer to your PayLah! Scan & Pay Transfer dated 07 Dec. We are"
+    )
     static let payNowSentEmail = PaymentNotification(
         app: "Gmail", title: "ibanking.alert@dbs.com", subtitle: "iBanking Alerts",
         body: "Dear Customer, We refer to your PAYNOW dated 06 Dec. We are pleased to confirm that the transaction was completed. Date & Time: 06 Dec 16:57 (SGT) Amount: SGD1."
@@ -98,6 +103,43 @@ struct NotificationReaderTests {
         #expect(payment.amount == 1)
         #expect(payment.counterparty == "Tan Ah Kow")
         #expect(payment.date == TestSupport.date(2026, 12, 6, hour: 16, minute: 56))
+    }
+
+    /// Paying a shop by QR code is a "Scan & Pay Transfer", not a "Transfer".
+    @Test func payLahScanAndPayCutOffBeforeTheAmountIsATransferToComplete() {
+        #expect(NotificationReader.read(NotificationSamples.payLahScanAndPayEmail, now: now)
+            == .transferWithoutAmount(service: "PayLah!", account: "PayLah!"))
+    }
+
+    /// The whole email, as PayLah! sends it: the payee is a shop, with no mobile number.
+    @Test func payLahScanAndPayWithTheWholeEmailIsLoggedToTheShop() throws {
+        var notification = NotificationSamples.payLahScanAndPayEmail
+        notification.body = """
+            Transaction Ref: IPS00000000000000000
+
+            Dear Sir / Madam,
+            We refer to your PayLah! Scan & Pay Transfer dated 07 Dec. We are pleased to confirm that the transaction was completed.
+
+            Date & Time:    07 Dec 14:16 (SGT)
+            Amount:    SGD3.70
+            From:    PayLah! Wallet (Mobile ending 0000)
+            To:    KOPI CORNER PTE LTD
+
+            To view your transactions, login to your PayLah! Wallet and select "History" at the bottom bar of the Home page.
+            """
+        let payment = try payment(NotificationReader.read(notification, now: TestSupport.date(2026, 12, 7, hour: 15, minute: 0)))
+        #expect(payment.amount == Decimal(string: "3.70"))
+        #expect(payment.counterparty == "Kopi Corner Pte Ltd")
+        #expect(payment.service == "PayLah!")
+        #expect(payment.date == TestSupport.date(2026, 12, 7, hour: 14, minute: 16))
+    }
+
+    /// The same email squeezed onto one line, as a notification shows it.
+    @Test func aShopPayeeEndsAtTheNextSentence() throws {
+        var notification = NotificationSamples.payLahScanAndPayEmail
+        notification.body = "We refer to your PayLah! Scan & Pay Transfer dated 07 Dec. Date & Time: 07 Dec 14:16 (SGT) Amount: SGD3.70 From: PayLah! Wallet (Mobile ending 0000) To: KOPI CORNER PTE LTD To view your transactions"
+        let payment = try payment(NotificationReader.read(notification, now: TestSupport.date(2026, 12, 7, hour: 15, minute: 0)))
+        #expect(payment.counterparty == "Kopi Corner Pte Ltd")
     }
 
     /// "SGD1." is "SGD1.00" cut in half; it could as well be "SGD1.50". Never trust it.

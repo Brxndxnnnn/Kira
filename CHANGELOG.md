@@ -47,6 +47,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Fixed
 
+- Paying a shop by scanning a PayLah! QR code is now logged. Its email says "Scan & Pay Transfer", which Kira didn't recognise, and names a shop rather than a person.
 - Kira's notifications showed a blank icon on iPhones that had Kira installed before it had an app icon. The build number is now 2, so iOS picks up the icon.
 - The "payment logged" confirmation now appears as a banner at the top of the screen instead of going silently to Notification Center.
 - Apple Pay payments are logged again when the phone is locked. Since the Live Activity was added, the Wallet automation could stop before reaching Kira, so the payment was never logged and no notification appeared.
