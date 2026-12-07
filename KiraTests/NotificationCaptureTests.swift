@@ -256,7 +256,8 @@ struct NotificationPipelineTests {
         let context = try TestSupport.makeContext()
         let expense = try #require(try ingest(NotificationSamples.payLahSentEmail, in: context)).expense
         expense.date = TestSupport.date(2026, 12, 7, hour: 14, minute: 16)
-        let prompt = expense.awaitingAmountPrompt
+        // In Singapore time, like the date above, whatever the machine's time zone.
+        let prompt = expense.awaitingAmountPrompt(in: TestSupport.calendar.timeZone)
         #expect(prompt.hasPrefix("PayLah! payment, 7 Dec at "))
         #expect(prompt.contains("2:16"))
         #expect(PayLahLink.appStore.host == "apps.apple.com")

@@ -54,11 +54,15 @@ nonisolated enum PayLahLink {
 
 extension Expense {
     /// "PayLah! payment, 7 Dec at 2:16 pm": what to look for in the app's history.
-    var awaitingAmountPrompt: String {
+    var awaitingAmountPrompt: String { awaitingAmountPrompt(in: .current) }
+
+    func awaitingAmountPrompt(in timeZone: TimeZone) -> String {
         var style = Date.FormatStyle.dateTime.day().month(.abbreviated)
         style.locale = Money.locale
+        style.timeZone = timeZone
         var time = Date.FormatStyle.dateTime.hour().minute()
         time.locale = Money.locale
+        time.timeZone = timeZone
         return "\(source.label) payment, \(date.formatted(style)) at \(date.formatted(time))"
     }
 }
