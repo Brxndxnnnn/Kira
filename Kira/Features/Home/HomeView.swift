@@ -35,6 +35,8 @@ struct HomeView: View {
                     HomeCaptureStatus()
                 }
 
+                SpendCalendarCard(now: now)
+
                 if thingsToCheck > 0 {
                     ToCheckCard(reviewCount: needingReview.count, transferCount: unsortedTransfers.count) {
                         openThingsToCheck()

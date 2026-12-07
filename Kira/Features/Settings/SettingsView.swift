@@ -21,6 +21,9 @@ struct SettingsView: View {
     @State private var notificationsDenied = false
     @AppStorage(AppSettings.Key.appearance, store: KiraShared.defaults)
     private var appearance: AppSettings.Appearance = .system
+    /// Read back with `AppSettings.budget(from:)`, which ignores anything that isn't a positive amount.
+    @AppStorage(AppSettings.Key.monthlyBudget, store: KiraShared.defaults)
+    private var budgetText = ""
 
     var body: some View {
         List {
@@ -88,6 +91,25 @@ struct SettingsView: View {
                 Text("Transfers & Online Payments")
             } footer: {
                 Text("Logs PayNow and PayLah! transfers, money you receive, and Apple Pay checkouts online, from their notifications.")
+            }
+
+            Section {
+                LabeledContent {
+                    TextField("None", text: $budgetText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                } label: {
+                    Label("Monthly Budget", systemImage: "target")
+                }
+            } header: {
+                Text("Budget")
+            } footer: {
+                if let budget = AppSettings.budget(from: budgetText) {
+                    Text("About \(Money.format((budget / 30).rounded(scale: 0))) a day. Each day's ring on the calendar fills against your daily share.")
+                } else {
+                    Text("Optional. Without one, each day's ring on the calendar is measured against your usual day.")
+                }
             }
 
             Section("Organise") {

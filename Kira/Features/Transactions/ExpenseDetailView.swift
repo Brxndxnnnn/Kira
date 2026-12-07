@@ -11,6 +11,9 @@ struct ExpenseDetailView: View {
     @State private var isEditing = false
     @State private var isPickingCategory = false
     @State private var isConfirmingDelete = false
+    /// Past payments a just-chosen category could also apply to, waiting for an answer.
+    @State private var ruleOffer: RuleOffer?
+    @State private var ruleResult: String?
     @State private var isSplitting = false
     @State private var confirmCount = 0
     @State private var deleteCount = 0
@@ -99,8 +102,34 @@ struct ExpenseDetailView: View {
         .sheet(isPresented: $isPickingCategory) {
             CategoryPickerSheet(selected: expense.category) { category in
                 ExpenseEditor.setCategory(category, for: expense, in: context)
+                offerRule()
             }
         }
+        .confirmationDialog(ruleOffer?.title ?? "", isPresented: Binding(
+            get: { ruleOffer != nil }, set: { if !$0 { ruleOffer = nil } }
+        ), titleVisibility: .visible, presenting: ruleOffer) { offer in
+            Button(offer.acceptTitle) {
+                let count = ExpenseEditor.alwaysCategorise(like: expense, in: context)
+                showResult(count == 0 ? "Future payments will be sorted the same way."
+                           : "Updated \(count) past payment\(count == 1 ? "" : "s").")
+            }
+            Button("Only This One", role: .cancel) {}
+        } message: { offer in
+            Text(offer.message)
+        }
+        .overlay(alignment: .bottom) {
+            if let ruleResult {
+                Label(ruleResult, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.vertical, Theme.Spacing.m)
+                    .background(.thinMaterial, in: .capsule)
+                    .padding(.bottom, Theme.Spacing.l)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .kiraAnimation(value: ruleResult)
         .confirmationDialog("Delete this expense?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 deleteCount += 1
@@ -225,6 +254,37 @@ struct ExpenseDetailView: View {
         .background(.orange.opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 
+    /// After a category is chosen by hand: offer to update past payments to the same
+    /// merchant, or, for a transfer, to always put this person in that category.
+    private func offerRule() {
+        guard let category = expense.category else { return }
+        let count = ExpenseEditor.pastMatches(for: expense, in: context).count
+        let name = expense.displayMerchant
+        if expense.source.isTransfer {
+            ruleOffer = RuleOffer(
+                title: "Always put payments to \(name) in \(category.name)?",
+                message: count > 0
+                    ? "Also updates \(count) past payment\(count == 1 ? "" : "s") to \(name). Choose this when you always pay them for the same thing, like a hawker stall."
+                    : "Choose this when you always pay them for the same thing, like a hawker stall.",
+                acceptTitle: "Always"
+            )
+        } else if count > 0 {
+            ruleOffer = RuleOffer(
+                title: "Put past \(name) payments in \(category.name) too?",
+                message: "Updates \(count) past payment\(count == 1 ? "" : "s"). Ones you sorted yourself stay as they are.",
+                acceptTitle: "Update \(count) Past Payment\(count == 1 ? "" : "s")"
+            )
+        }
+    }
+
+    private func showResult(_ text: String) {
+        ruleResult = text
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            ruleResult = nil
+        }
+    }
+
     private var categoryQuestionCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             Label("What was this for?", systemImage: "questionmark.circle.fill")
@@ -313,3 +373,9 @@ private struct DetailRow<Value: View>: View {
     .modelContainer(SampleData.previewContainer)
 }
 #endif
+
+private struct RuleOffer {
+    let title: String
+    let message: String
+    let acceptTitle: String
+}

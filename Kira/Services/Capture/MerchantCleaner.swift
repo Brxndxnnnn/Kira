@@ -9,9 +9,11 @@ nonisolated enum MerchantCleaner {
         var text = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !text.isEmpty else { return "" }
 
+        text = stripRailPrefix(text)
         text = stripProcessorPrefix(text)
         let tokens = stripTrailingNoise(text.split(separator: " ").map(String.init))
         let joined = tokens.joined(separator: " ")
+        if let alias = aliases[joined.uppercased()] { return alias }
 
         // Only re-case shouty or all-lowercase names; mixed case is assumed deliberate.
         let letters = joined.filter(\.isLetter)
@@ -23,6 +25,28 @@ nonisolated enum MerchantCleaner {
     }
 
     // MARK: Prefixes
+
+    /// How the money moved, which banks put before the merchant: "NETSQR 8821 KOPITIAM",
+    /// "PAYNOW-OUT TAN WEI MING". Longest first, so "NETS POS" wins over "NETS".
+    private static let railPrefixes: [String] = [
+        "PAYNOW-OUT", "PAYNOW-IN", "PAYNOW TRANSFER", "PAYNOW UEN", "PAYNOW QR", "NETS POS", "NETSQR", "NETS QR",
+        "FAST TRF TO", "GIRO COLLECTION", "GIRO", "POS PURCHASE", "VISA DEBIT PURCHASE", "CARD PAYMENT TO",
+        "ATM CASH WITHDRAWAL", "INWARD PAYNOW", "OUTWARD PAYNOW", "ADVICE FAST PAYMENT", "POINT-OF-SALE TRANSACTION",
+    ].sorted { $0.count > $1.count }
+
+    /// Short forms banks print for well-known merchants.
+    private static let aliases: [String: String] = [
+        "NTUC FP": "NTUC FairPrice", "NTUC FAIRPRICE": "NTUC FairPrice", "FP XTRA": "FairPrice Xtra",
+    ]
+
+    private static func stripRailPrefix(_ text: String) -> String {
+        let upper = text.uppercased()
+        guard let rail = railPrefixes.first(where: { upper.hasPrefix($0 + " ") }) else { return text }
+        var tokens = text.dropFirst(rail.count + 1).split(separator: " ").map(String.init)
+        // The terminal or outlet number that follows: "NETSQR 8821 KOPITIAM".
+        while tokens.count > 1, let first = tokens.first, first.allSatisfy(\.isNumber) { tokens.removeFirst() }
+        return tokens.isEmpty ? text : tokens.joined(separator: " ")
+    }
 
     /// Payment processors that put their own tag before the real merchant: "SQ *BLUE BOTTLE".
     private static let processors: Set<String> = [
@@ -46,6 +70,8 @@ nonisolated enum MerchantCleaner {
 
     private static let locationSuffixes: Set<String> = ["SG", "SGP", "SINGAPORE", "S'PORE", "SPORE"]
     private static let companySuffixes: Set<String> = ["PTE", "LTD", "LLP", "LIMITED", "PL"]
+    /// Left behind once a reference or card number is dropped: "REF 88213", "CARD 1234".
+    private static let referenceWords: Set<String> = ["REF", "REF:", "CARD", "TRF", "TXN"]
 
     /// Drops location tags, company suffixes and store/reference codes from the end,
     /// always leaving at least one word.
@@ -53,7 +79,7 @@ nonisolated enum MerchantCleaner {
         var tokens = input
         while tokens.count > 1, let last = tokens.last {
             let bare = last.uppercased().trimmingCharacters(in: CharacterSet(charactersIn: ".,-"))
-            if bare.isEmpty || locationSuffixes.contains(bare) || companySuffixes.contains(bare) || isCode(last) {
+            if bare.isEmpty || locationSuffixes.contains(bare) || companySuffixes.contains(bare) || referenceWords.contains(bare) || isCode(last) {
                 tokens.removeLast()
             } else {
                 break

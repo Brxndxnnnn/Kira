@@ -89,6 +89,10 @@ final class Expense {
     /// A transfer out waiting for the user to say what it was for. Cleared once a
     /// category is chosen. Defaults so older stores open unchanged.
     var needsCategory: Bool = false
+    /// Set when the user chose this category themselves. Automatic updates (a
+    /// new rule applied to past payments) never change it. Defaults so older
+    /// stores open unchanged.
+    var categoryIsManual: Bool = false
     /// The other Apple Pay source that reported this same payment, once it has.
     /// Each entry absorbs at most one such report, so two equal payments a minute
     /// apart are never merged into one.

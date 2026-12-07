@@ -10,7 +10,20 @@ nonisolated enum AppSettings {
         static let verifyStartedAt = "verifyStartedAt"
         static let liveActivity = "paymentLiveActivityEnabled"
         static let appearance = "appearance"
-        static let all = [notifications, liveActivity, appearance, onboardingCompleted, setupGuideStep, verifyStartedAt]
+        static let monthlyBudget = "monthlyBudget"
+        static let all = [notifications, liveActivity, appearance, onboardingCompleted, setupGuideStep, verifyStartedAt, monthlyBudget]
+    }
+
+    /// The monthly spending budget in the home currency, or nil when not set.
+    /// Stored as text so the amount never goes through `Double`.
+    static var monthlyBudget: Decimal? {
+        get { budget(from: defaults.string(forKey: Key.monthlyBudget)) }
+        set { defaults.set(newValue.map { "\($0)" }, forKey: Key.monthlyBudget) }
+    }
+
+    static func budget(from text: String?) -> Decimal? {
+        guard let text, let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")), value > 0 else { return nil }
+        return value
     }
 
     static var defaults: UserDefaults { KiraShared.defaults }

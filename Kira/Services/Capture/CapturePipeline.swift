@@ -128,8 +128,12 @@ struct CapturePipeline {
         // Money received has no spending category. A transfer out is to a person,
         // and the same person can be paid back for dinner one day and groceries the
         // next, so Kira asks instead of guessing from the name.
-        let asksForCategory = kind == .spent && source.isTransfer && capture.presetCategoryName == nil
-        let category = kind == .received || asksForCategory ? nil : try resolveCategory(for: capture, merchant: merchant, in: context)
+        // The one exception: a person the user said to always put in a category.
+        let transferRule = kind == .spent && source.isTransfer && capture.presetCategoryName == nil
+            ? try Categorizer.transferRule(for: merchant, in: context) : nil
+        let asksForCategory = kind == .spent && source.isTransfer && capture.presetCategoryName == nil && transferRule == nil
+        let category = kind == .received || asksForCategory ? nil
+            : try transferRule ?? resolveCategory(for: capture, merchant: merchant, in: context)
 
         let expense = Expense(
             amount: parsed?.amount ?? 0,
