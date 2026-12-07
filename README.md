@@ -34,6 +34,7 @@ Debug builds accept these, which is how screens are inspected from the command l
 | `-tab transactions` / `-tab settings` | Open on that tab |
 | `-addExpense` | Open the manual-add sheet |
 | `-calendarExpanded` | Open Home with the calendar's month grid showing |
+| `-resetBanners` | Bring back Home banners ticked off today |
 | `-openFirst` | With `-tab transactions`, push the newest expense's detail |
 | `-showOnboarding` / `-skipOnboarding` | Force or suppress the welcome screens (demo-data launches skip them by default) |
 | `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (`SetupStep` raw value: 0–2 Kira Auto Track from its link, 3–11 the Apple Pay automation by hand before iOS 27, 12 notifications, 13 Verify) |
@@ -211,6 +212,18 @@ Weeks start on the iPhone's first weekday. Reduce Motion turns the expand into a
 **Categorising for the calendar.** Choosing a category by hand marks it as the user's (`categoryIsManual`) and then offers to update past payments to the same merchant that weren't sorted by hand, saying how many. For a transfer it offers "Always put payments to TAN WEI MING in Food & Drink": a transfer rule (`MerchantRule.forTransfers`) matched only on that exact name, which new transfers from then on follow. Without it transfers still ask, as before. `MerchantCleaner` also strips Singapore payment prefixes and references ("NETSQR 8821 KOPITIAM" → "Kopitiam", "PAYNOW-OUT TAN WEI MING REF 88213" → "Tan Wei Ming").
 
 Not built from the spec: a two-level taxonomy (subcategories), the LLM classifier (needs a backend), categorising from receipt items (receipts aren't saved), a stored day-summary table (a month is a few hundred rows, summarised in memory), and snapshot tests.
+
+## Home banners
+
+A card under the month total that you swipe through, one banner at a time. The tick tile shows how many are left. Ticking a banner hides it until tomorrow; ticking the last one plays "You're all set." and the card folds away. The wording comes from `InsightBanners` (pure, unit-tested) and the card is `InsightBannerStack`.
+
+In order:
+
+1. **Capture warning**: no automatic capture for 3 or more days (tap to open setup). Nothing shows before capture is set up, because Home already prompts for it.
+2. **Daily**: how today compares with your usual day and what drove it ("Food & Drink was $126.65 of today's $252.79"). Before today's first payment it describes yesterday. Needs the usual day from the calendar.
+3. **Monthly**: where the month is heading at its current pace, against last month's total. Before the 5th, or with no last month to compare with, it names the top category instead.
+4. **Capture working**: how many payments were logged automatically this week.
+5. **Guide**: one short how-to a day, taking turns (receipt splitting, category rules, spend rings, payment notifications, adding by hand). Most open the screen they describe.
 
 ## Scanning a receipt to split
 

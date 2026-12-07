@@ -10,6 +10,7 @@ struct HomeView: View {
     private var needingReview: [Expense]
     @Query(filter: #Predicate<Expense> { $0.needsCategory && $0.statusRaw != "needsReview" })
     private var unsortedTransfers: [Expense]
+    @Query(CaptureStatus.latestCaptureDescriptor) private var latestCapture: [Expense]
     @State private var showsCaughtUp = false
 
     @Namespace private var zoom
@@ -34,6 +35,9 @@ struct HomeView: View {
                     MonthHero(summary: summary)
                     HomeCaptureStatus()
                 }
+
+                InsightBannerStack(banners: banners(summary), now: now, onAction: perform)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
 
                 SpendCalendarCard(now: now)
 
@@ -121,6 +125,24 @@ struct HomeView: View {
     /// transfer missing its amount counts once: it joins the transfers when the
     /// amount is in.
     private var thingsToCheck: Int { needingReview.count + unsortedTransfers.count }
+
+    private func banners(_ summary: HomeSummary) -> [InsightBanner] {
+        InsightBanners.make(InsightInputs(
+            expenses: expenses, summary: summary, lastCapture: latestCapture.first?.date, now: now
+        ))
+    }
+
+    private func perform(_ action: InsightBanner.Action) {
+        switch action {
+        case .none: break
+        case .openSetup: router.isShowingSetup = true
+        case .addExpense: router.isAddingExpense = true
+        case .openTab(let tab): router.tab = tab
+        case .openSettings(let route):
+            router.settingsPath = [route]
+            router.tab = .settings
+        }
+    }
 
     /// Review first, since an entry may need its amount before it can be sorted;
     /// Review's Continue then opens the transfers.
