@@ -18,9 +18,19 @@ struct InsightBannerStack: View {
     @State private var checkProgress: CGFloat = 0
     /// Card ids, front first, once a swipe has sent cards to the back.
     @State private var order: [String] = []
-    /// How far each card has been dragged sideways.
+    /// Where a flung card is flying to. Cleared whenever a card comes to the
+    /// front, so a card swiped away always returns centred.
     @State private var dragOffsets: [String: CGFloat] = [:]
-    @State private var dragAxis: Axis?
+    /// The live drag. Gesture state resets by itself when the drag ends or is
+    /// cancelled (say the page's scroll view takes the touch), so the card
+    /// can't be left shifted, nor later swipes ignored.
+    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.4, dampingFraction: 0.7)))
+    private var drag = DragState()
+
+    private struct DragState: Equatable {
+        var axis: Axis?
+        var width: CGFloat = 0
+    }
 
     /// How many card edges peek out below the front card, at most.
     private static let maxPeeks = 2
@@ -79,7 +89,7 @@ struct InsightBannerStack: View {
     /// enough and it flies off and tucks under the stack; otherwise it springs
     /// back. With one card left there's nothing to browse, so it only stretches.
     private func frontCard(_ banner: InsightBanner) -> some View {
-        let offset = dragOffsets[banner.id] ?? 0
+        let offset = dragOffsets[banner.id] ?? (drag.axis == .horizontal ? drag.width : 0)
         return HStack(alignment: .top, spacing: Theme.Spacing.m) {
             ZStack {
                 page(banner)
@@ -122,26 +132,25 @@ struct InsightBannerStack: View {
 
     /// Sideways only: a mostly vertical drag is left to the page's scrolling.
     private func swipe(_ banner: InsightBanner) -> some Gesture {
-        DragGesture(minimumDistance: 14)
-            .onChanged { value in
-                if dragAxis == nil {
-                    dragAxis = abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
+        let canBrowse = visible.count > 1
+        return DragGesture(minimumDistance: 14)
+            .updating($drag) { value, state, _ in
+                if state.axis == nil {
+                    state.axis = abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
                 }
-                guard dragAxis == .horizontal else { return }
+                guard state.axis == .horizontal else { return }
                 let width = value.translation.width
-                dragOffsets[banner.id] = visible.count > 1 ? width : width * 0.25
+                state.width = canBrowse ? width : width * 0.25
             }
             .onEnded { value in
-                defer { dragAxis = nil }
-                guard dragAxis == .horizontal else { return }
                 let width = value.translation.width
+                guard abs(width) > abs(value.translation.height) else { return }
                 let flung = abs(width) > 90 || abs(value.predictedEndTranslation.width) > 260
-                if flung, visible.count > 1 {
+                // Not flung: the gesture state springs back on its own.
+                if flung, canBrowse {
+                    // Carry on from where the finger let go.
+                    dragOffsets[banner.id] = width
                     flyOff(banner, toTheRight: width > 0)
-                } else {
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-                        dragOffsets[banner.id] = 0
-                    }
                 }
             }
     }
@@ -154,17 +163,17 @@ struct InsightBannerStack: View {
             // Bring the next card up while this one is still on its way out.
             try? await Task.sleep(for: .seconds(0.08))
             sendToBack(banner)
-            // Its view is gone by now; forget the offset so it returns centred.
-            try? await Task.sleep(for: .seconds(0.6))
-            dragOffsets[banner.id] = nil
         }
     }
 
     private func sendToBack(_ banner: InsightBanner) {
         guard visible.count > 1 else { return }
         let ids = stack.map(\.id)
+        let newOrder = ids.filter { $0 != banner.id } + [banner.id]
+        // The card coming to the front may be one swiped away earlier: centre it.
+        if let next = newOrder.first { dragOffsets[next] = nil }
         withAnimation(Theme.Motion.resolve(.spring(response: 0.5, dampingFraction: 0.84), reduceMotion: reduceMotion)) {
-            order = ids.filter { $0 != banner.id } + [banner.id]
+            order = newOrder
         }
     }
 
@@ -305,6 +314,8 @@ struct InsightBannerStack: View {
     private func dismiss(_ banner: InsightBanner, animated: Bool = true) {
         var updated = dismissed
         updated.ids.insert(banner.id)
+        // The card coming to the front may be one swiped away earlier: centre it.
+        if let next = stack.first(where: { $0.id != banner.id }) { dragOffsets[next.id] = nil }
         let animation: Animation? = animated
             ? Theme.Motion.resolve(.spring(response: 0.5, dampingFraction: 0.86), reduceMotion: reduceMotion)
             : nil

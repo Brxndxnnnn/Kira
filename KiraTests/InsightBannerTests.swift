@@ -51,6 +51,10 @@ struct InsightBannerTests {
             $0.dayTopCategory = .init(name: "Shopping", amount: 90)
         }))
         #expect(banner.title == "Yesterday was a big day")
+        #expect(banner.id == "daily.yesterday")
+        // Ticking yesterday's recap doesn't hide today's banner later on.
+        let today = try #require(InsightBanners.daily(inputs { $0.todaySpend = 30; $0.usualDay = 40 }))
+        #expect(today.id == "daily.today")
         #expect(banner.message == "Shopping was $90.00 of yesterday's $120.00.")
         #expect(InsightBanners.daily(inputs { $0.usualDay = 40 }) == nil)
     }
@@ -80,6 +84,16 @@ struct InsightBannerTests {
             $0.monthTotal = 500; $0.lastMonthTotal = 1000; $0.dayOfMonth = 15; $0.daysInMonth = 31
         })
         #expect(usual.title == "On course for a usual month")
+    }
+
+    @Test func projectionOnlyCountsThePartOfTodayThatHasPassed() throws {
+        // 7am on the 5th: 4 full days and 0.29 of today. $400 so far.
+        let banner = try #require(monthly {
+            $0.monthTotal = 400; $0.lastMonthTotal = 1000
+            $0.dayOfMonth = 5; $0.daysElapsed = 4 + 7.0 / 24; $0.daysInMonth = 30
+        })
+        // 400 / 4.29 × 30 ≈ 2,796, not 400 / 5 × 30 = 2,400.
+        #expect(banner.message.contains("around $2,796"))
     }
 
     @Test func monthlyEarlyOrWithoutLastMonthNamesTheTopCategory() throws {
@@ -148,8 +162,8 @@ struct InsightBannerTests {
         var dismissed = DismissedBanners(raw: "", now: now, calendar: calendar)
         #expect(dismissed.day == "2026-03-15")
         dismissed.ids.insert("monthly")
-        dismissed.ids.insert("daily")
-        #expect(dismissed.raw == "2026-03-15|daily,monthly")
+        dismissed.ids.insert("daily.today")
+        #expect(dismissed.raw == "2026-03-15|daily.today,monthly")
 
         let banners = make(inputs { $0.todaySpend = 30; $0.usualDay = 50; $0.monthTotal = 300; $0.topCategory = .init(name: "Food", total: 300, fraction: 1) })
         let laterToday = DismissedBanners(raw: dismissed.raw, now: TestSupport.date(2026, 3, 15, hour: 23), calendar: calendar)
@@ -181,6 +195,7 @@ struct InsightBannerTests {
         #expect(value.monthTotal == Decimal(string: "246.5"))
         #expect(value.dayTopCategory?.amount == Decimal(string: "21.5"))
         #expect(value.dayOfMonth == 15)
+        #expect(value.daysElapsed == 14.5) // noon on the 15th
         #expect(value.daysInMonth == 31)
         #expect(value.recentCaptureCount == 0) // added by hand
     }

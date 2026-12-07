@@ -42,6 +42,9 @@ struct InsightInputs: Equatable {
     /// Today's day of the month (1-based) and the month's length, for the projection.
     var dayOfMonth: Int = 1
     var daysInMonth: Int = 30
+    /// Days of the month gone so far: the completed days plus the share of today
+    /// that has passed (4.3 at 7am on the 5th). Nil means `dayOfMonth`.
+    var daysElapsed: Double?
     var topCategory: TopCategory?
     /// The newest automatic capture (Apple Pay or a payment notification).
     var lastCapture: Date?
@@ -113,7 +116,8 @@ enum InsightBanners {
                 : "\(top.name) was \(money(top.amount)) of \(day) \(money(spent))."
         }
         return InsightBanner(
-            id: "daily",
+            // Separate ids, so ticking yesterday's recap doesn't hide today's banner.
+            id: isToday ? "daily.today" : "daily.yesterday",
             kind: .daily,
             tone: status == .over ? .warning : (status == .under ? .good : .info),
             symbol: "calendar.day.timeline.left",
@@ -131,7 +135,9 @@ enum InsightBanners {
         guard inputs.monthTotal > 0 else { return nil }
 
         if inputs.dayOfMonth >= projectionFromDay, inputs.lastMonthTotal > 0, inputs.daysInMonth > 0 {
-            let projected = (inputs.monthTotal / Decimal(inputs.dayOfMonth) * Decimal(inputs.daysInMonth)).rounded(scale: 0)
+            // Today only counts as far as it has gone, or the projection runs low in the morning.
+            let elapsed = max(inputs.daysElapsed ?? Double(inputs.dayOfMonth), 1)
+            let projected = (inputs.monthTotal / Decimal(elapsed) * Decimal(inputs.daysInMonth)).rounded(scale: 0)
             let ratio = ((projected - inputs.lastMonthTotal) / inputs.lastMonthTotal * 100).doubleValue
             let percent = Int(ratio.rounded())
             var style = Date.FormatStyle.dateTime.month(.wide)
@@ -325,6 +331,7 @@ extension InsightInputs {
             lastMonthTotal: summary.lastMonthTotal,
             dayOfMonth: calendar.component(.day, from: now),
             daysInMonth: calendar.range(of: .day, in: .month, for: now)?.count ?? 30,
+            daysElapsed: Double(calendar.component(.day, from: now) - 1) + now.timeIntervalSince(today) / 86_400,
             topCategory: summary.categories.first.map { TopCategory(name: $0.name, total: $0.total, fraction: $0.fraction) },
             lastCapture: lastCapture,
             recentCaptureCount: automatic.count,

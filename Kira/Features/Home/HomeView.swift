@@ -1,9 +1,11 @@
+import Combine
 import SwiftData
 import SwiftUI
 
 struct HomeView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @Query private var expenses: [Expense]
     @Query(filter: #Predicate<Expense> { $0.statusRaw == "needsReview" })
@@ -14,11 +16,18 @@ struct HomeView: View {
     @State private var showsCaughtUp = false
 
     @Namespace private var zoom
-    private let now: Date
+    /// The date Home reads as "now". Kept live (refreshed when the app comes
+    /// back and when the day changes), so a Home left open past midnight moves
+    /// to the new day: today's totals, and today's ticked banners.
+    @State private var now: Date
 
     init(now: Date = .now) {
-        self.now = now
-        let cutoff = HomeSummary.windowStart(now: now)
+        _now = State(initialValue: now)
+        // From the start of last month, or the 31 days the usual day needs if
+        // that reaches further back (early March, or the 1st after a 30-day month).
+        let calendar = Calendar.current
+        let recentStart = calendar.date(byAdding: .day, value: -31, to: calendar.startOfDay(for: now)) ?? now
+        let cutoff = min(HomeSummary.windowStart(now: now), recentStart)
         _expenses = Query(
             filter: #Predicate<Expense> { $0.date >= cutoff },
             sort: \Expense.date,
@@ -27,7 +36,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        let summary = HomeSummary(expenses: expenses, now: now)
+        let summary = HomeSummary(expenses: summaryExpenses, now: now)
 
         ScrollView {
             VStack(spacing: Theme.Spacing.xl) {
@@ -37,7 +46,6 @@ struct HomeView: View {
                 }
 
                 InsightBannerStack(banners: banners(summary), now: now, onAction: perform)
-                    .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
 
                 SpendCalendarCard(now: now)
 
@@ -95,6 +103,12 @@ struct HomeView: View {
             ToolbarItem(placement: .topBarTrailing) { AddExpenseButton() }
         }
         .sensoryFeedback(.success, trigger: showsCaughtUp) { old, new in !old && new }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { now = .now }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            now = .now
+        }
         .onChange(of: thingsToCheck) { old, new in
             guard old > 0, new == 0 else { return }
             showsCaughtUp = true
@@ -125,6 +139,12 @@ struct HomeView: View {
     /// transfer missing its amount counts once: it joins the transfers when the
     /// amount is in.
     private var thingsToCheck: Int { needingReview.count + unsortedTransfers.count }
+
+    /// Home's own window (this month and last); the query may reach further back for the usual day.
+    private var summaryExpenses: [Expense] {
+        let start = HomeSummary.windowStart(now: now)
+        return expenses.filter { $0.date >= start }
+    }
 
     private func banners(_ summary: HomeSummary) -> [InsightBanner] {
         InsightBanners.make(InsightInputs(
