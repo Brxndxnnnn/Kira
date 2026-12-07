@@ -14,6 +14,10 @@ struct ExpenseDetailView: View {
     /// Past payments a just-chosen category could also apply to, waiting for an answer.
     @State private var ruleOffer: RuleOffer?
     @State private var ruleResult: String?
+    @State private var ruleResultTask: Task<Void, Never>?
+    /// A category was picked: offer the rule once the picker has gone, since a
+    /// dialog presented while a sheet is dismissing is often dropped.
+    @State private var offersRuleAfterPicker = false
     @State private var isSplitting = false
     @State private var confirmCount = 0
     @State private var deleteCount = 0
@@ -99,10 +103,15 @@ struct ExpenseDetailView: View {
         .sheet(isPresented: $isEditing) {
             ExpenseEditorSheet(editing: expense)
         }
-        .sheet(isPresented: $isPickingCategory) {
+        .sheet(isPresented: $isPickingCategory, onDismiss: {
+            if offersRuleAfterPicker {
+                offersRuleAfterPicker = false
+                offerRule()
+            }
+        }) {
             CategoryPickerSheet(selected: expense.category) { category in
                 ExpenseEditor.setCategory(category, for: expense, in: context)
-                offerRule()
+                offersRuleAfterPicker = true
             }
         }
         .confirmationDialog(ruleOffer?.title ?? "", isPresented: Binding(
@@ -279,8 +288,11 @@ struct ExpenseDetailView: View {
 
     private func showResult(_ text: String) {
         ruleResult = text
-        Task {
+        // A newer message gets its own full 2.5 seconds.
+        ruleResultTask?.cancel()
+        ruleResultTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
             ruleResult = nil
         }
     }

@@ -17,6 +17,7 @@ enum KiraStore {
     private static let opened: Result<ModelContainer, Error> = Result {
         let container = try makeContainer()
         try Seeder.ensureDefaults(in: container.mainContext)
+        Categorizer.migrateRulePatterns(in: container.mainContext)
         return container
     }
 

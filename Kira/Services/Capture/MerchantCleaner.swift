@@ -74,12 +74,19 @@ nonisolated enum MerchantCleaner {
     private static let referenceWords: Set<String> = ["REF", "REF:", "CARD", "TRF", "TXN"]
 
     /// Drops location tags, company suffixes and store/reference codes from the end,
-    /// always leaving at least one word.
+    /// always leaving at least one word. A reference word ("CARD", "TRF") goes
+    /// only when it came right before a code just removed, so "HALLMARK CARD"
+    /// stays whole while "CARD 1234" goes.
     private static func stripTrailingNoise(_ input: [String]) -> [String] {
         var tokens = input
+        var removedCode = false
         while tokens.count > 1, let last = tokens.last {
             let bare = last.uppercased().trimmingCharacters(in: CharacterSet(charactersIn: ".,-"))
-            if bare.isEmpty || locationSuffixes.contains(bare) || companySuffixes.contains(bare) || referenceWords.contains(bare) || isCode(last) {
+            if isCode(last) {
+                tokens.removeLast()
+                removedCode = true
+            } else if bare.isEmpty || locationSuffixes.contains(bare) || companySuffixes.contains(bare)
+                        || (removedCode && referenceWords.contains(bare)) {
                 tokens.removeLast()
             } else {
                 break

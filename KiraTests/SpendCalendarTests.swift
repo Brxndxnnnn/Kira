@@ -202,11 +202,12 @@ struct CategorisationTests {
         let current = TestSupport.addExpense("3.50", merchant: "Ah Seng Stall", date: day, in: context)
 
         ExpenseEditor.setCategory(food, for: current, in: context)
-        #expect(Set(ExpenseEditor.pastMatches(for: current, in: context).map(\.amount)) == [4, 5])
-        #expect(ExpenseEditor.alwaysCategorise(like: current, in: context) == 2)
+        #expect(ExpenseEditor.pastMatches(for: current, in: context).map(\.amount) == [4])
+        #expect(ExpenseEditor.alwaysCategorise(like: current, in: context) == 1)
         #expect(old1.category?.name == "Food & Drink")
-        #expect(old2.category?.name == "Food & Drink")
-        // Sorted by hand: left alone.
+        // Sorted by hand: left alone, whether flagged (mine) or from before the
+        // flag existed (old2, in a category Kira wouldn't have picked itself).
+        #expect(old2.category?.name == "Shopping")
         #expect(mine.category?.name == "Shopping")
         #expect(other.category == nil)
     }
@@ -231,5 +232,75 @@ struct CategorisationTests {
         let third = try pipeline.ingest(RawCapture(source: .payNow, merchant: "TAN WEI MING", amount: "6.00", date: TestSupport.date(2026, 3, 12)), in: context)
         #expect(third.expense.category?.name == "Food & Drink")
         #expect(!third.expense.needsCategory)
+    }
+
+    @Test func pastMatchesUpdateBuiltInGuessesAndOldNames() throws {
+        let context = try TestSupport.makeContext()
+        let food = try TestSupport.category("Food & Drink", in: context)
+        let groceries = try TestSupport.category("Groceries", in: context)
+        let day = TestSupport.date(2026, 3, 10)
+        // Stored before the cleaner knew the NETSQR prefix, guessed by the built-in list.
+        let old = TestSupport.addExpense("4.00", merchant: "Netsqr 8821 Kopitiam", category: food, date: day, in: context)
+        let current = TestSupport.addExpense("3.50", merchant: "Kopitiam", date: day, in: context)
+        ExpenseEditor.setCategory(groceries, for: current, in: context)
+        #expect(ExpenseEditor.pastMatches(for: current, in: context).map(\.amount) == [4])
+        ExpenseEditor.alwaysCategorise(like: current, in: context)
+        #expect(old.category?.name == "Groceries")
+    }
+
+    @Test func pastMatchesKeepCardPaymentsAndTransfersApart() throws {
+        let context = try TestSupport.makeContext()
+        let food = try TestSupport.category("Food & Drink", in: context)
+        let day = TestSupport.date(2026, 3, 10)
+        let transfer = TestSupport.addExpense("4.00", merchant: "Ah Seng", date: day, in: context)
+        transfer.source = .payNow
+        transfer.needsCategory = true
+        let card = TestSupport.addExpense("3.50", merchant: "Ah Seng", date: day, in: context)
+        ExpenseEditor.setCategory(food, for: card, in: context)
+        #expect(ExpenseEditor.pastMatches(for: card, in: context).isEmpty)
+        ExpenseEditor.alwaysCategorise(like: card, in: context)
+        #expect(transfer.category == nil)
+        #expect(transfer.needsCategory)
+    }
+
+    @Test func clearingATransfersCategoryUndoesItsAlwaysRule() throws {
+        let context = try TestSupport.makeContext()
+        let food = try TestSupport.category("Food & Drink", in: context)
+        let transfer = TestSupport.addExpense("4.00", merchant: "Tan Wei Ming", date: TestSupport.date(2026, 3, 10), in: context)
+        transfer.source = .payNow
+        ExpenseEditor.setCategory(food, for: transfer, in: context)
+        ExpenseEditor.alwaysCategorise(like: transfer, in: context)
+        #expect(try Categorizer.transferRule(for: "Tan Wei Ming", in: context)?.name == "Food & Drink")
+        ExpenseEditor.setCategory(nil, for: transfer, in: context)
+        #expect(try Categorizer.transferRule(for: "Tan Wei Ming", in: context) == nil)
+    }
+
+    @Test func settingsRulesDontTouchTransferRules() throws {
+        let context = try TestSupport.makeContext()
+        let food = try TestSupport.category("Food & Drink", in: context)
+        let shopping = try TestSupport.category("Shopping", in: context)
+        Categorizer.learnTransferRule(person: "Ah Seng", category: food, in: context)
+        let saved = try #require(MerchantRuleManager.save(pattern: "Ah Seng", category: shopping, editing: nil, in: context))
+        #expect(!saved.forTransfers)
+        // The transfer rule is still there, unchanged, beside the new merchant rule.
+        #expect(try Categorizer.transferRule(for: "Ah Seng", in: context)?.name == "Food & Drink")
+        #expect(try Categorizer.category(for: "Ah Seng", in: context)?.name == "Shopping")
+    }
+
+    @Test func rulePatternsAreMigratedToCleanedNamesOnce() throws {
+        let context = try TestSupport.makeContext()
+        let food = try TestSupport.category("Food & Drink", in: context)
+        let defaults = try #require(UserDefaults(suiteName: "rule-migration-\(UUID().uuidString)"))
+        context.insert(MerchantRule(pattern: "netsqr 8821 kopitiam", category: food))
+        context.insert(MerchantRule(pattern: "ntuc fp", category: food))
+        Categorizer.migrateRulePatterns(in: context, defaults: defaults)
+        let patterns = try context.fetch(FetchDescriptor<MerchantRule>()).map(\.pattern).sorted()
+        #expect(patterns == ["kopitiam", "ntuc fairprice"])
+        #expect(try Categorizer.category(for: MerchantCleaner.clean("NETSQR 9921 KOPITIAM"), in: context)?.name == "Food & Drink")
+    }
+
+    @Test func referenceWordsOnlyGoWithTheirCode() {
+        #expect(MerchantCleaner.clean("HALLMARK CARD") == "Hallmark Card")
+        #expect(MerchantCleaner.clean("BOOKSHOP CARD 1234") == "Bookshop")
     }
 }

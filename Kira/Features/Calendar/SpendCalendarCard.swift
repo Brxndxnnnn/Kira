@@ -47,6 +47,8 @@ private struct SpendCalendarMonth: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var expenses: [Expense]
+    /// The 31 days before today, for the usual day, which a past month's range doesn't cover.
+    @Query private var recent: [Expense]
     @State private var sheetDay: SheetDay?
 
     private var calendar: Calendar { .current }
@@ -62,12 +64,19 @@ private struct SpendCalendarMonth: View {
         let monthEnd = calendar.date(byAdding: .month, value: 1, to: month) ?? month
         // The usual day looks at the 30 days before today, which may be in an earlier month.
         let recentStart = calendar.date(byAdding: .day, value: -31, to: calendar.startOfDay(for: now)) ?? month
-        let start = min(month, recentStart)
-        _expenses = Query(filter: #Predicate<Expense> { $0.date >= start && $0.date < monthEnd }, sort: \Expense.date, order: .reverse)
+        _expenses = Query(filter: #Predicate<Expense> { $0.date >= month && $0.date < monthEnd }, sort: \Expense.date, order: .reverse)
+        _recent = Query(filter: #Predicate<Expense> { $0.date >= recentStart && $0.date < now })
+    }
+
+    /// The month's entries and the recent window together, each entry once, so
+    /// every month's rings use the same usual day.
+    private var calendarExpenses: [Expense] {
+        var seen = Set(expenses.map(\.persistentModelID))
+        return expenses + recent.filter { seen.insert($0.persistentModelID).inserted }
     }
 
     var body: some View {
-        let data = SpendCalendar(expenses: expenses, month: month, now: now)
+        let data = SpendCalendar(expenses: calendarExpenses, month: month, now: now)
         KiraCard {
             VStack(spacing: Theme.Spacing.m) {
                 if isExpanded {

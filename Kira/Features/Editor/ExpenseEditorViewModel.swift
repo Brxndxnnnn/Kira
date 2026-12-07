@@ -51,6 +51,8 @@ final class ExpenseEditorViewModel {
             }
             expense.merchant = trimmedMerchant
             expense.category = category
+            // A category changed in the edit sheet is a choice made by hand.
+            if categoryChanged { expense.categoryIsManual = category != nil }
             expense.card = card
             expense.date = date
             expense.note = trimmedNote
@@ -70,6 +72,7 @@ final class ExpenseEditorViewModel {
                 status: .confirmed,
                 note: trimmedNote
             )
+            expense.categoryIsManual = category != nil
             context.insert(expense)
         }
         if let card, (card.lastUsedAt ?? .distantPast) < date { card.lastUsedAt = date }

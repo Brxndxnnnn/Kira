@@ -41,6 +41,37 @@ enum Categorizer {
         context.insert(rule)
     }
 
+    /// Undoes "always put payments to this person in this category".
+    static func forgetTransferRule(person: String, in context: ModelContext) {
+        let pattern = MerchantRule.normalize(person)
+        guard !pattern.isEmpty else { return }
+        let existing = (try? context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.pattern == pattern && $0.forTransfers }))) ?? []
+        existing.forEach(context.delete)
+    }
+
+    /// Once, after the merchant cleaner learned payment prefixes and aliases:
+    /// rewrites rule patterns the way new names are now cleaned, so a rule
+    /// learned from "Netsqr 8821 Kopitiam" still matches a new "Kopitiam".
+    /// Where two rules end up with the same pattern, the newest is kept.
+    static func migrateRulePatterns(in context: ModelContext, defaults: UserDefaults = .standard) {
+        let key = "merchantRulesCleaned.v1"
+        guard !defaults.bool(forKey: key) else { return }
+        let rules = ((try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []).sorted { $0.createdAt > $1.createdAt }
+        var kept: Set<String> = []
+        for rule in rules {
+            let cleaned = MerchantRule.normalize(MerchantCleaner.clean(rule.pattern))
+            if !cleaned.isEmpty { rule.pattern = cleaned }
+            let identity = "\(rule.forTransfers)|\(rule.pattern)"
+            if kept.contains(identity) {
+                context.delete(rule)
+            } else {
+                kept.insert(identity)
+            }
+        }
+        ExpenseEditor.save(context)
+        defaults.set(true, forKey: key)
+    }
+
     /// Remembers "this merchant belongs in this category" after a manual choice.
     /// Choosing no category forgets the merchant's rule.
     static func learn(merchant: String, category: Category?, in context: ModelContext) {
