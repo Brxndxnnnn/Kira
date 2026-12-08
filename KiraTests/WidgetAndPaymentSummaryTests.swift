@@ -141,4 +141,23 @@ struct PaymentSummaryTests {
         #expect(PaymentSummary(userInfo: [:]) == nil)
         #expect(PaymentSummary(userInfo: ["payment": "not json"]) == nil)
     }
+
+    // MARK: - Widget name size
+
+    @Test func everyNameGetsTheSameSize() {
+        // Roomy: both short names fit at full size.
+        #expect(WidgetNameSize.shared(rows: [("Groceries", "$200"), ("Transport", "$24")], roomBesideAmount: 200) == 13)
+        // Tight: the longer name sets the size for both, so neither is bigger than the other.
+        let tight = WidgetNameSize.shared(rows: [("Bills & Utilities", "$45.90"), ("Transport", "$1.99")], roomBesideAmount: 130)
+        #expect(tight < 13)
+        #expect(tight >= WidgetNameSize.smallest)
+        // The same names with a roomier amount column only grow.
+        #expect(WidgetNameSize.shared(rows: [("Bills & Utilities", "$45.90"), ("Transport", "$1.99")], roomBesideAmount: 300) >= tight)
+    }
+
+    @Test func aNameThatCanNeverFitStopsAtTheSmallestSize() {
+        let size = WidgetNameSize.shared(rows: [("A very long category name indeed", "$1,234.56")], roomBesideAmount: 90)
+        #expect(size == WidgetNameSize.smallest)
+        #expect(WidgetNameSize.shared(rows: [], roomBesideAmount: 0) == WidgetNameSize.largest)
+    }
 }

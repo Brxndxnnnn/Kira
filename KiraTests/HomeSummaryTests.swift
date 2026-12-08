@@ -197,4 +197,18 @@ struct HomeSummaryTests {
         }
         #expect(summary(expenses).total == 10)
     }
+
+    @Test func breakdownKeepsFiveRowsAndSumsTheRestAsOther() {
+        func row(_ name: String, _ total: Decimal, _ fraction: Double) -> SpendingBreakdownCard.Row {
+            .init(id: name, name: name, total: total, fraction: fraction, icon: .symbol("circle"), color: .gray)
+        }
+        let five = (1...5).map { row("R\($0)", 10, 0.2) }
+        #expect(SpendingBreakdownCard.capped(five).map(\.name) == ["R1", "R2", "R3", "R4", "R5"])
+
+        let seven = (1...7).map { row("R\($0)", Decimal($0), 1.0 / 7) }
+        let capped = SpendingBreakdownCard.capped(seven)
+        #expect(capped.map(\.name) == ["R1", "R2", "R3", "R4", "Other"])
+        #expect(capped.last?.total == 18)
+        #expect(abs((capped.last?.fraction ?? 0) - 3.0 / 7) < 0.0001)
+    }
 }

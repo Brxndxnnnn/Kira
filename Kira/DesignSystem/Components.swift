@@ -76,6 +76,9 @@ struct ExpenseRow: View {
     let expense: Expense
     /// Day-grouped lists show the time; mixed lists show the date.
     var showsDate = false
+    /// Home's short form: "6:58 PM" today, "Yesterday", or the date, and no
+    /// card, so the line fits without cutting off.
+    var isCompact = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -182,6 +185,15 @@ struct ExpenseRow: View {
     /// Card name goes last so it is the part that truncates on narrow screens.
     private var subtitle: String {
         var parts = [kindLabel]
+        if isCompact {
+            let calendar = Calendar.current
+            parts.append(
+                calendar.isDateInToday(expense.date) ? expense.date.formatted(date: .omitted, time: .shortened)
+                    : calendar.isDateInYesterday(expense.date) ? "Yesterday"
+                    : expense.date.formatted(.dateTime.day().month(.abbreviated))
+            )
+            return parts.joined(separator: " · ")
+        }
         parts.append(showsDate
             ? expense.date.formatted(.dateTime.day().month(.abbreviated))
             : expense.date.formatted(date: .omitted, time: .shortened))
