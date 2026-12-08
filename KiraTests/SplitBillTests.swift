@@ -180,4 +180,11 @@ struct SplitBillTests {
         #expect(ExpenseEditor.paymentCandidates(for: second, among: all).map(\.merchant) == ["B", "A"])
         #expect(ExpenseEditor.paymentCandidates(for: third, among: all).map(\.merchant).contains("C"), "a share's own payment still shows")
     }
+
+    @Test func amountsKeepTheCurrencysDecimals() {
+        #expect(SplitBillSheet.text(Decimal(string: "3.333")!, currency: "KWD") == "3.333")
+        #expect(SplitBillSheet.text(Decimal(string: "3.3")!, currency: "KWD") == "3.30")
+        #expect(SplitBillSheet.text(Decimal(string: "3.33")!, currency: "SGD") == "3.33")
+        #expect(SplitBillSheet.text(Decimal(string: "333.33")!, currency: "JPY") == "333.33")
+    }
 }

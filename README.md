@@ -71,6 +71,7 @@ Kira/
     Onboarding/   OnboardingView (welcome pages, then the guide)
     Setup/        SetupStep (the guide's steps and screenshots), SetupGuideView, SetupScreenshots, VerifySetupView
     Review/       ReviewView (queue of needs-review captures)
+    SplitBill/    ReceiptScanSheet (scan / photo), ReceiptReviewView (check the scan)
     Settings/     SettingsView, CategoriesView, MerchantRulesView, CardsView,
                   ExportSheet, SwatchPickers (colour and icon pickers)
 KiraTests/        Swift Testing unit tests
@@ -193,6 +194,32 @@ Notifications are routed by where they came from (`NotificationReader.origin`): 
 **PayLah! money sent** has no amount in its notification, so the entry waits in Review (`isAwaitingAmount`) with its own wording ("We noticed you sent money with PayLah!…"). The detail screen shows an **Add Amount** button where the amount would be; tapping any amount opens the editor.
 
 The trigger cannot be tested in the Simulator: it fires, but iOS refuses to run the shortcut ("failed Spotlight content hydration").
+
+## Scanning a receipt to split
+
+The Split Bill sheet has a **Scan Receipt** button for splitting by item. Kira reads the receipt on the iPhone (VisionKit's document camera, or a photo from the library), the user checks what was read, then taps who had each item. Each person's amount is filled in from their items, and the split is saved as ordinary `SplitShare`s, so everything in Split bills above (paid back, linking, the full bill counting as spending) works the same. The receipt itself isn't saved, only the amounts.
+
+There is no backend: nothing is uploaded and no API key exists.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Preflight | `ReceiptImagePreflight` | Checks the format from the file's first bytes (JPEG, PNG, WebP, HEIC), rejects files over 40 MB (a 48 MP JPEG is often 12–20 MB; it's scaled down when re-encoded) or with a long edge outside 200–8192 px, then decodes and re-encodes a JPEG with no metadata (EXIF and location are dropped). Runs before any recognition. |
+| Extraction | `ReceiptExtractor` protocol, `DocumentReceiptExtractor` (iOS 26+), `VisionReceiptExtractor`, `ReceiptLineBuilder`, `ReceiptTextParser` | On iOS 26 and later, Vision's document reader; its table guess isn't used (it is unreliable on receipts), only its text lines and their positions, which go through the same row builder as Vision. Earlier versions use plain text recognition. If the document reader's reading doesn't add up, the Vision reading also runs and the closer one wins. Then plain parsing rules; dates and times are never prices. Missing values stay nil; nothing is inferred. |
+| Reading rows | `ReceiptLineBuilder` | Groups names into rows, then gives each price read on its own to a row: never across a dashed rule (rules split the items, the totals and the payment), preferring the row at or just below the price, since printed prices often sit a little high. |
+| Reading lines | `ReceiptTextParser` | Labels without a price (Date & Time, Table, Member…) are left out; a priceless line under an item is its wrapped end or its other language; a quantity on its own line ("(1x)", "− 2 +", "Qty: 2") belongs to the item above. Quantities in four positions (`3x Kopi`, `Kopi (2x)`, own line, stepper), never a pack size (`6 pcs`, `10串`, `330ml`). Decimal commas (`16,80`) are read; Cyrillic or Greek look-alike letters in English words are put back to Latin. |
+| Reconciling | `ReceiptReconciler` | Tries every reading of what can't be told from the layout: a price beside a quantity as the line's total or the price of one, and each tax line as added on or already inside the prices (even with a "+"). Keeps the one whose items make the subtotal and whose subtotal and charges make the total, with a printed item count ("Total Qty: 5") as a tiebreak. Formats are never detected: arithmetic picks. |
+| Check the scan | `ReceiptReviewView`, `ReceiptValidator` | Every line read, beside the photo. Tapping a line includes or leaves it out, and its label can be changed (Item, Subtotal, Tax / charge, Total, Ignore). Warnings show when the items don't add up to the subtotal or the subtotal and charges don't make the total. |
+| Amounts | `ReceiptSplit`, `SplitAllocator` | `ratio = bill / subtotal` (the items' sum when no subtotal was printed); each person pays their items × ratio, a shared item divided equally, rounded half-up; leftover cents go to you, so the amounts add up to the bill exactly. Unassigned items are never given to anyone: the sheet's usual check says what is still to share out and Save stays off. |
+
+**Adding support for a receipt that fails:** save its recognised text and boxes (never the photo) as a fixture in `ReceiptFixtureData`, add its expected items to `ReceiptFixtureTests`, and ask whether it is a new *layout* (widen a reading in the line builder or parser, which helps every receipt) or a new *rule of arithmetic* (add a reading to the reconciler). Merchant-specific code is a sign one of those is too narrow. Never change a threshold to pass one fixture without running them all; never delete a fixture.
+
+**Photos are never stored.** The image lives in memory only while it is read and checked.
+
+**Item names are untrusted** (they are whatever was printed). They are cleaned and cut to 200 characters, shown with `Text(verbatim:)`, and never used in a query, path, command or prompt.
+
+**Known limits:** one receipt per photo; amounts must have two decimals to be read; discounts, weight-priced items and individually tax-exempt items aren't handled (the ratio spreads charges evenly); Vision is weaker than a large model on crumpled or faded receipts, which is what the check-the-scan step is for. The fixtures are rebuilt from the figures of four real receipts (Mufiz, Ma La, Oddle, Chagee), not captured from them.
+
+**Swapping the extractor:** conform to `ReceiptExtractor` and pass it to `ReceiptScanner(extractor:)`. A server-backed extractor must call Kira's own backend, which holds the key; the key must never ship in the app.
 
 ## Adding a capture source
 

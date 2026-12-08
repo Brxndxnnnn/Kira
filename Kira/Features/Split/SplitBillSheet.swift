@@ -1,8 +1,9 @@
 import SwiftData
 import SwiftUI
 
-/// Splits a bill between people: evenly, or with an amount each that adds up
-/// to the total. You are always the first person.
+/// Splits a bill between people: evenly, with an amount each that adds up
+/// to the total, or from a scanned receipt by tapping who had each item.
+/// You are always the first person.
 struct SplitBillSheet: View {
     let expense: Expense
 
@@ -14,7 +15,11 @@ struct SplitBillSheet: View {
     @State private var names: [String]
     @State private var amountTexts: [String]
     @State private var isConfirmingRemove = false
+    /// A scanned receipt being split by item. Not saved: only the amounts are.
+    @State private var receipt: ReceiptSplit?
+    @State private var isScanning = false
     @FocusState private var focusedAmount: Int?
+    @FocusState private var focusedName: Int?
 
     static let maxPeople = 20
 
@@ -26,12 +31,12 @@ struct SplitBillSheet: View {
             _count = State(initialValue: 2)
             _isEven = State(initialValue: true)
             _names = State(initialValue: ["", ""])
-            _amountTexts = State(initialValue: amounts.map(Self.text))
+            _amountTexts = State(initialValue: amounts.map { Self.text($0, currency: expense.currencyCode) })
         } else {
             _count = State(initialValue: shares.count)
             _isEven = State(initialValue: expense.splitIsEven)
             _names = State(initialValue: shares.map(\.name))
-            _amountTexts = State(initialValue: shares.map { Self.text($0.amount) })
+            _amountTexts = State(initialValue: shares.map { Self.text($0.amount, currency: expense.currencyCode) })
         }
     }
 
@@ -53,13 +58,19 @@ struct SplitBillSheet: View {
                 }
 
                 Section {
-                    Stepper(value: $count, in: 2...Self.maxPeople) {
+                    Stepper(value: Binding(get: { count }, set: setCount), in: 2...Self.maxPeople) {
                         LabeledContent("People", value: "\(count)")
                     }
-                    Toggle("Split evenly", isOn: $isEven)
+                    if receipt == nil {
+                        Toggle("Split evenly", isOn: $isEven)
+                    }
                 } footer: {
-                    Text("Including you. Turn off Split evenly when someone ordered more.")
+                    Text(receipt == nil
+                         ? "Including you. Turn off Split evenly when someone ordered more."
+                         : "Including you. Name everyone below, then tap who had each item.")
                 }
+
+                receiptSection
 
                 Section {
                     ForEach(0..<count, id: \.self) { index in
@@ -89,7 +100,10 @@ struct SplitBillSheet: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Done") { focusedAmount = nil }
+                    Button("Done") {
+                        focusedAmount = nil
+                        focusedName = nil
+                    }
                 }
             }
             .confirmationDialog("Remove this split?", isPresented: $isConfirmingRemove, titleVisibility: .visible) {
@@ -100,13 +114,121 @@ struct SplitBillSheet: View {
             } message: {
                 Text("Who has paid you back is forgotten. Money received stays in your list.")
             }
-            .onChange(of: count) { _, newCount in resize(to: newCount) }
+            .onChange(of: receipt) { applyReceipt() }
+            .sheet(isPresented: $isScanning) {
+                ReceiptScanSheet(currencyCode: expense.currencyCode) { raw in receipt = ReceiptSplit(raw) }
+            }
             .onChange(of: isEven) { _, even in
                 // Turning it off starts from the even amounts, ready to adjust.
                 if even || amountTexts.allSatisfy({ SplitMath.amount(from: $0) == nil }) { fillEvenly() }
             }
         }
         .presentationDragIndicator(.visible)
+    }
+
+    // MARK: - Receipt
+
+    @ViewBuilder
+    private var receiptSection: some View {
+        if let receipt {
+            Section {
+                ForEach(receipt.items) { item in receiptRow(item) }
+                Button("Remove Receipt", systemImage: "xmark.circle", role: .destructive) { self.receipt = nil }
+            } header: {
+                Text("Receipt · \(receipt.items.count) \(receipt.items.count == 1 ? "item" : "items")")
+            } footer: {
+                receiptFooter(receipt)
+            }
+        } else {
+            Section {
+                Button("Scan Receipt", systemImage: "camera.viewfinder") { isScanning = true }
+            } footer: {
+                Text("Kira reads the items, you tap who had each one, and the amounts fill in, tax and service charge included.")
+            }
+        }
+    }
+
+    private func receiptRow(_ item: ReceiptSplit.Item) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(alignment: .firstTextBaseline) {
+                Group {
+                    if let unit = item.unit {
+                        Text(verbatim: item.name) + Text(" · \(unit.number) of \(unit.of)").foregroundStyle(.secondary)
+                    } else {
+                        Text(verbatim: item.qty > 1 ? "\(item.qty) × \(item.name)" : item.name)
+                    }
+                }
+                .font(.subheadline.weight(.medium))
+                Spacer(minLength: Theme.Spacing.s)
+                Text(Money.format(item.total, currency: expense.currencyCode))
+                    .font(.subheadline)
+                    .monospacedDigit()
+            }
+            if item.canSplit {
+                Button("Split into \(item.qty)", systemImage: "square.split.2x1") {
+                    receipt?.splitByQuantity(item.id, currencyCode: expense.currencyCode)
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderless)
+                .accessibilityHint("Makes one item for each, so different people can have them")
+            } else if let unit = item.unit, unit.number == 1 {
+                Button("Join \(unit.of) Back Together", systemImage: "arrow.triangle.merge") {
+                    receipt?.joinPieces(of: unit.groupID)
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderless)
+            }
+            FlowLayout(spacing: 6) {
+                ForEach(0..<count, id: \.self) { person in
+                    let isOn = item.people.contains(person)
+                    Button(personName(person)) { receipt?.toggle(person, on: item.id) }
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .foregroundStyle(isOn ? Color.white : Color.primary)
+                        .background(isOn ? Color.accentColor : Color.kiraFill, in: .capsule)
+                        .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+                Button("Everyone") { receipt?.giveToEveryone(item.id, count: count) }
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.4)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(item.people.isEmpty ? Color.orange.opacity(0.10) : nil)
+    }
+
+    @ViewBuilder
+    private func receiptFooter(_ receipt: ReceiptSplit) -> some View {
+        let unassigned = receipt.amounts(forPeople: count, total: expense.amount, currencyCode: expense.currencyCode).unassigned
+        if receipt.unassignedItemCount > 0 {
+            Label("\(receipt.unassignedItemCount) not given to anyone yet. Save stays off until every item has someone.", systemImage: "exclamationmark.circle.fill")
+                .foregroundStyle(.orange)
+        } else if unassigned != 0 {
+            Label("The items don't add up to \(expense.formattedAmount). Check the receipt, or remove it and type the amounts.", systemImage: "exclamationmark.circle.fill")
+                .foregroundStyle(.orange)
+        } else if receipt.subtotal == nil {
+            Text("No subtotal on the receipt, so anything beyond the items (tax, service) is shared in proportion.")
+        } else {
+            Text("Tax and service charge are shared in proportion to what each person had.")
+        }
+    }
+
+    private func personName(_ index: Int) -> String {
+        if index == 0 { return "You" }
+        let name = names[index].trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Person \(index + 1)" : name
+    }
+
+    /// Fills each person's amount from the receipt items they had.
+    private func applyReceipt() {
+        guard let receipt else { return }
+        isEven = false
+        amountTexts = receipt.amounts(forPeople: count, total: expense.amount, currencyCode: expense.currencyCode)
+            .amounts.map { Self.text($0, currency: expense.currencyCode) }
     }
 
     private func shareRow(_ index: Int) -> some View {
@@ -117,11 +239,13 @@ struct SplitBillSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField("Person \(index + 1)", text: $names[index])
+                    .focused($focusedName, equals: index)
                     .textContentType(.name)
                     .submitLabel(.next)
             }
-            if isEven {
-                Text(Money.format(evenAmounts[index], currency: expense.currencyCode))
+            if isEven || receipt != nil {
+                // From the receipt, amounts follow the items; remove the receipt to type them.
+                Text(Money.format(isEven ? evenAmounts[index] : (SplitMath.amount(from: amountTexts[index]) ?? 0), currency: expense.currencyCode))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             } else {
@@ -162,7 +286,21 @@ struct SplitBillSheet: View {
         isEven ? evenAmounts.map(Optional.some) : amountTexts.prefix(count).map(SplitMath.amount(from:))
     }
 
-    private var canSave: Bool { SplitMath.isValid(total: expense.amount, amounts: amounts) }
+    private var canSave: Bool {
+        // From a receipt, every item needs someone, even a free one.
+        if let receipt, receipt.unassignedItemCount > 0 { return false }
+        return SplitMath.isValid(total: expense.amount, amounts: amounts)
+    }
+
+    /// Changes the number of people and the names, amounts and receipt with it,
+    /// in one go: every list the rows read from has to be as long as `count`
+    /// before the next render, or a new row reads past the end of `names`.
+    private func setCount(_ newCount: Int) {
+        count = newCount
+        resize(to: newCount)
+        receipt?.keepPeople(below: newCount)
+        applyReceipt()
+    }
 
     private func resize(to newCount: Int) {
         while names.count < newCount { names.append("") }
@@ -173,7 +311,7 @@ struct SplitBillSheet: View {
     }
 
     private func fillEvenly() {
-        amountTexts = SplitMath.evenShares(of: expense.amount, count: count).map(Self.text)
+        amountTexts = SplitMath.evenShares(of: expense.amount, count: count).map { Self.text($0, currency: expense.currencyCode) }
     }
 
     private func save() {
@@ -184,7 +322,10 @@ struct SplitBillSheet: View {
         dismiss()
     }
 
-    private static func text(_ amount: Decimal) -> String {
-        amount.formatted(.number.precision(.fractionLength(2)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+    /// At least 2 decimals, and as many as the currency uses (KWD and BHD have
+    /// 3), so a receipt split like 3.333 / 3.333 / 3.334 still adds up.
+    static func text(_ amount: Decimal, currency: String) -> String {
+        let digits = max(2, Money.minorUnitDigits(for: currency))
+        return amount.formatted(.number.precision(.fractionLength(2...digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
     }
 }
