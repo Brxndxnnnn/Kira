@@ -19,6 +19,7 @@ struct SplitBillSheet: View {
     @State private var receipt: ReceiptSplit?
     @State private var isScanning = false
     @FocusState private var focusedAmount: Int?
+    @FocusState private var focusedName: Int?
 
     static let maxPeople = 20
 
@@ -57,7 +58,7 @@ struct SplitBillSheet: View {
                 }
 
                 Section {
-                    Stepper(value: $count, in: 2...Self.maxPeople) {
+                    Stepper(value: Binding(get: { count }, set: setCount), in: 2...Self.maxPeople) {
                         LabeledContent("People", value: "\(count)")
                     }
                     if receipt == nil {
@@ -99,7 +100,10 @@ struct SplitBillSheet: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Done") { focusedAmount = nil }
+                    Button("Done") {
+                        focusedAmount = nil
+                        focusedName = nil
+                    }
                 }
             }
             .confirmationDialog("Remove this split?", isPresented: $isConfirmingRemove, titleVisibility: .visible) {
@@ -109,11 +113,6 @@ struct SplitBillSheet: View {
                 }
             } message: {
                 Text("Who has paid you back is forgotten. Money received stays in your list.")
-            }
-            .onChange(of: count) { _, newCount in
-                resize(to: newCount)
-                receipt?.keepPeople(below: newCount)
-                applyReceipt()
             }
             .onChange(of: receipt) { applyReceipt() }
             .sheet(isPresented: $isScanning) {
@@ -240,6 +239,7 @@ struct SplitBillSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField("Person \(index + 1)", text: $names[index])
+                    .focused($focusedName, equals: index)
                     .textContentType(.name)
                     .submitLabel(.next)
             }
@@ -290,6 +290,16 @@ struct SplitBillSheet: View {
         // From a receipt, every item needs someone, even a free one.
         if let receipt, receipt.unassignedItemCount > 0 { return false }
         return SplitMath.isValid(total: expense.amount, amounts: amounts)
+    }
+
+    /// Changes the number of people and the names, amounts and receipt with it,
+    /// in one go: every list the rows read from has to be as long as `count`
+    /// before the next render, or a new row reads past the end of `names`.
+    private func setCount(_ newCount: Int) {
+        count = newCount
+        resize(to: newCount)
+        receipt?.keepPeople(below: newCount)
+        applyReceipt()
     }
 
     private func resize(to newCount: Int) {
