@@ -90,20 +90,21 @@ struct DaySpendSummary: Equatable {
         return (totalSpend / amount).doubleValue
     }
 
+    /// Light, about usual or bigger: only against a usual day. Against the
+    /// month's biggest day every day is "light" next to it, which means nothing.
     var status: SpendStatus? {
-        denominator.amount == nil || !hasSpending ? nil : SpendStatus(fraction: fillFraction)
+        guard hasSpending, case .usualDay = denominator else { return nil }
+        return SpendStatus(fraction: fillFraction)
     }
 
     /// "18% over your usual day": the status in words, so colour is never the only signal.
+    /// Only against a usual day: against the month's biggest day (fewer than 5
+    /// days of history) the biggest day itself would read "right on this month's
+    /// biggest day", which says nothing.
     var statusPhrase: String? {
-        guard let status, denominator.amount != nil else { return nil }
+        guard let status else { return nil }
         let percent = Int((abs(fillFraction - 1) * 100).rounded())
-        let basis: String
-        switch denominator {
-        case .usualDay: basis = "your usual day"
-        case .monthMax: basis = "this month's biggest day"
-        case .unavailable: return nil
-        }
+        let basis = "your usual day"
         switch status {
         // "273% over" is hard to picture; past double, say how many times.
         case .over where fillFraction >= 2:

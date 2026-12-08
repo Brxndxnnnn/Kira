@@ -285,15 +285,24 @@ struct OverviewCard: View {
                         Text(Money.format(summary?.totalSpend ?? 0))
                             .font(.amount(.subheadline))
                             .monospacedDigit()
-                        if let phrase = summary?.statusPhrase {
-                            Text(phrase)
-                                .font(.caption)
-                                .foregroundStyle(summary?.status == .under ? Color.green : .secondary)
-                        } else if summary?.hasSpending != true {
-                            Text("Nothing spent yet")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        Group {
+                            if let summary, summary.hasSpending {
+                                if let phrase = summary.statusPhrase {
+                                    Text(phrase.capitalizedFirst)
+                                        .foregroundStyle(summary.status == .under ? Color.green : .secondary)
+                                } else {
+                                    // No usual day yet to compare with.
+                                    Text(payments(summary.transactionCount))
+                                        .foregroundStyle(.secondary)
+                                }
+                            } else {
+                                Text("Nothing spent yet")
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                        .font(.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     }
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))

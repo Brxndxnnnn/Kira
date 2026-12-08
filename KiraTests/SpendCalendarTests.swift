@@ -102,6 +102,22 @@ struct SpendCalendarTests {
         #expect(summary.statusPhrase == "2.7× your usual day")
     }
 
+    @Test func noVerdictUntilThereIsAUsualDay() throws {
+        // Two days of history: the rings measure against the month's biggest day,
+        // and the biggest day isn't called "right on this month's biggest day".
+        let context = try TestSupport.makeContext()
+        let day = TestSupport.date(2026, 3, 8)
+        let expenses = [
+            TestSupport.addExpense("10.00", date: TestSupport.date(2026, 3, 7), in: context),
+            TestSupport.addExpense("40.00", date: day, in: context),
+        ]
+        let summary = try #require(month(expenses).summary(for: day, calendar: calendar))
+        #expect(summary.denominator == .monthMax(40))
+        #expect(summary.fillFraction == 1)
+        #expect(summary.status == nil)
+        #expect(summary.statusPhrase == nil)
+    }
+
     @Test func onlyALightDayIsColoured() {
         // Spending more isn't a warning, the same rule as Home's comparison.
         #expect(SpendStatus.under.color == .green)
