@@ -6,10 +6,16 @@ struct SpendingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: SpendingSnapshotStore.widgetKind, provider: SpendingProvider()) { entry in
             SpendingWidgetView(entry: entry)
-                .containerBackground(.background, for: .widget)
+                .containerBackground(for: .widget) {
+                    // Always dark, like the app icon.
+                    LinearGradient(
+                        colors: [Color(red: 0.16, green: 0.16, blue: 0.17), Color(red: 0.03, green: 0.03, blue: 0.03)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
         }
         .configurationDisplayName("This Month")
-        .description("Your spending so far this month.")
+        .description("Your spending so far this month, and where it went.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -67,110 +73,184 @@ struct SpendingWidgetView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .systemMedium:
-            HStack(alignment: .top, spacing: 16) {
-                summaryColumn
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                categoryColumn
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            medium
         default:
-            summaryColumn
+            small
         }
     }
 
-    private var summaryColumn: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                Text(snapshot.monthStart, format: .dateTime.month(.wide))
-                    .font(.caption.weight(.semibold))
+    // MARK: Small: the month, its total and the two biggest categories
+
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                WidgetWordmark(height: 24)
+                Spacer(minLength: 0)
+                Text(snapshot.monthStart, format: .dateTime.month(.abbreviated))
+                    .font(.caption.weight(.bold))
+                    .tracking(1.2)
                     .textCase(.uppercase)
-                    .foregroundStyle(Color.kiraAccent)
-                    .widgetAccentable()
-                Spacer(minLength: 0)
-                if snapshot.reviewCount > 0 {
-                    Label("\(snapshot.reviewCount)", systemImage: "exclamationmark.bubble.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.orange)
-                        .accessibilityLabel("\(snapshot.reviewCount) to review")
-                }
+                    .foregroundStyle(.white.opacity(0.45))
+                    .padding(.top, 4)
             }
             Spacer(minLength: 0)
-            Text(total)
-                .font(.system(size: 30, weight: .bold, design: .rounded))
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-                .contentTransition(.numericText())
-            Text(caption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            totalText(size: 36)
             Spacer(minLength: 0)
-            CategoryBar(categories: snapshot.categories)
-                .frame(height: 8)
+            if snapshot.categories.isEmpty {
+                emptyMessage
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(snapshot.categories.prefix(2)) { line in
+                        CategoryRankRow(line: line, largest: largest, currency: snapshot.currencyCode, compact: true)
+                    }
+                }
+            }
         }
     }
 
-    private var categoryColumn: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if snapshot.categories.isEmpty {
-                Text(entry.hasData ? "Nothing spent yet this month." : "Open Kira to start tracking.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxHeight: .infinity, alignment: .center)
-            } else {
-                ForEach(snapshot.categories.prefix(4)) { line in
-                    HStack(spacing: 6) {
-                        Circle().fill(Color(hex: line.colorHex)).frame(width: 8, height: 8)
-                        Text(line.name).font(.caption).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(Money.formatCompact(line.total, currency: snapshot.currencyCode))
-                            .font(.system(.caption, design: .rounded, weight: .semibold))
-                            .lineLimit(1)
-                    }
-                    .accessibilityElement(children: .combine)
+    // MARK: Medium: the month on the left, three ranked categories on the right
+
+    private var medium: some View {
+        GeometryReader { proxy in
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    WidgetWordmark(height: 26)
+                    Spacer(minLength: 0)
+                    Text(snapshot.monthStart, format: .dateTime.month(.wide))
+                        .font(.caption.weight(.bold))
+                        .tracking(1.6)
+                        .textCase(.uppercase)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    totalText(size: 40)
+                    Text(entry.hasData ? paymentCount : "Open Kira to start")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.45))
+                        .lineLimit(1)
                 }
-                Spacer(minLength: 0)
+                // The month gets a little under half; the categories need the room.
+                .frame(width: proxy.size.width * 0.42, alignment: .leading)
+
+                Rectangle()
+                    .fill(.white.opacity(0.1))
+                    .frame(width: 1)
+                    .padding(.horizontal, 12)
+
+                Group {
+                    if snapshot.categories.isEmpty {
+                        emptyMessage.frame(maxHeight: .infinity)
+                    } else {
+                        VStack(spacing: 10) {
+                            ForEach(snapshot.categories.prefix(3)) { line in
+                                CategoryRankRow(line: line, largest: largest, currency: snapshot.currencyCode, compact: false)
+                            }
+                        }
+                        .frame(maxHeight: .infinity)
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
         }
     }
+
+    // MARK: Parts
+
+    private func totalText(size: CGFloat) -> some View {
+        Text(total)
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(.white)
+            .minimumScaleFactor(0.5)
+            .lineLimit(1)
+            .contentTransition(.numericText())
+    }
+
+    private var emptyMessage: some View {
+        Text(entry.hasData ? "Nothing spent yet this month." : "Open Kira to start tracking.")
+            .font(.caption)
+            .foregroundStyle(.white.opacity(0.45))
+    }
+
+    /// The biggest category's share: bars are drawn against it, so the top one fills its track.
+    private var largest: Double { snapshot.categories.map(\.fraction).max() ?? 1 }
 
     private var paymentCount: String {
         snapshot.transactionCount == 1 ? "1 payment" : "\(snapshot.transactionCount) payments"
     }
+}
 
-    /// The line under the total: comparison with last month when there is one.
-    private var caption: String {
-        if !entry.hasData { return "Open Kira to start" }
-        guard let change = snapshot.changePercent, snapshot.transactionCount > 0 else { return paymentCount }
-        if change == 0 { return "Same as last month" }
-        return change > 0 ? "↑ \(change)% vs last month" : "↓ \(-change)% vs last month"
+/// The silver "Kira" script, as on the app icon.
+private struct WidgetWordmark: View {
+    let height: CGFloat
+
+    var body: some View {
+        Image("WidgetWordmark")
+            .resizable()
+            .scaledToFit()
+            // The artwork has room around the letters.
+            .frame(width: height * 513 / 240 * 1.15, height: height * 1.15)
+            .padding(.leading, -height * 0.12)
+            .padding(.vertical, -height * 0.075)
+            .widgetAccentable()
+            .accessibilityLabel("Kira")
     }
 }
 
-/// Thin stacked bar of the month's categories.
-private struct CategoryBar: View {
-    let categories: [SpendingSnapshot.CategoryLine]
+/// One category: its colour, name and amount, with a bar scaled to the biggest category.
+/// The full version adds the category's share of the month.
+private struct CategoryRankRow: View {
+    let line: SpendingSnapshot.CategoryLine
+    let largest: Double
+    let currency: String
+    let compact: Bool
 
     var body: some View {
-        GeometryReader { proxy in
-            let shown = categories.filter { $0.fraction > 0 }
-            let spacing: CGFloat = 2
-            let available = max(proxy.size.width - spacing * CGFloat(max(shown.count - 1, 0)), 0)
-            let sum = max(shown.reduce(0) { $0 + $1.fraction }, 0.0001)
-            HStack(spacing: spacing) {
-                if shown.isEmpty {
-                    Capsule().fill(.quaternary)
-                } else {
-                    ForEach(shown) { line in
-                        Capsule()
-                            .fill(Color(hex: line.colorHex))
-                            .frame(width: max(available * line.fraction / sum, 3))
-                    }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: compact ? 6 : 8) {
+                Circle()
+                    .fill(Color(hex: line.colorHex))
+                    .frame(width: compact ? 7 : 8, height: compact ? 7 : 8)
+                Text(line.name)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                Spacer(minLength: 2)
+                Text(compact ? Money.formatCompact(line.total, currency: currency) : Money.format(line.total, currency: currency))
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .monospacedDigit()
+                    // The amount is never cut short; the name gives way instead.
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
+            HStack(spacing: 8) {
+                bar
+                    .padding(.leading, compact ? 13 : 16)
+                if !compact {
+                    Text(line.fraction, format: .percent.precision(.fractionLength(0)))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .monospacedDigit()
+                        .frame(minWidth: 30, alignment: .trailing)
                 }
             }
         }
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(line.name), \(Money.format(line.total, currency: currency)), \(Int((line.fraction * 100).rounded())) percent")
+    }
+
+    private var bar: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.1))
+                Capsule()
+                    .fill(Color(hex: line.colorHex))
+                    .frame(width: max(proxy.size.width * line.fraction / max(largest, 0.0001), 4))
+            }
+        }
+        .frame(height: 4)
     }
 }
 

@@ -141,6 +141,16 @@ Before iOS 27 (the Apple Pay automation by hand):
 - [ ] If the payment arrives with details missing, the success page says so and that it's waiting in Review.
 - [ ] "I'll Check Later" closes the guide; Home then shows "Last captured …" once a payment has arrived.
 
+### NETS QR in digibank
+
+- [ ] Pay a shop's NETS QR code in DBS digibank: an entry appears with the shop's name, the amount, "DBS A/C" and the bank's time, already categorised if Kira knows the shop, and with no "What was it for?" question.
+
+### PayLah! payments waiting for their amount
+
+- [ ] Pay twice by PayLah! QR, then open Review → Add Amount on one: the sheet reads "Payment 1 of 2", says when it was made, and the keypad is open.
+- [ ] **Open PayLah!** opens PayLah! (or its App Store page, with Open). Note which: ________
+- [ ] **Save and Next** opens the second straight away; its button reads Save Changes. Cancel at any point ends the run.
+
 ### Onboarding and status
 
 - [ ] A fresh install opens on the welcome pages; Skip goes straight to the app and they never reappear.
