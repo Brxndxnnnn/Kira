@@ -26,6 +26,11 @@ struct InsightBannerStack: View {
     /// can't be left shifted, nor later swipes ignored.
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.4, dampingFraction: 0.7)))
     private var drag = DragState()
+    /// When the card last moved under a sideways drag. The card carries the
+    /// tick tile along with the finger, so a swipe that starts on the tile
+    /// ends on it too: a tap that lands right after a drag is part of the
+    /// swipe, not a tick.
+    @State private var lastSwipeMove: Date = .distantPast
 
     private struct DragState: Equatable {
         var axis: Axis?
@@ -142,6 +147,11 @@ struct InsightBannerStack: View {
                 let width = value.translation.width
                 state.width = canBrowse ? width : width * 0.25
             }
+            .onChanged { value in
+                if abs(value.translation.width) > abs(value.translation.height) {
+                    lastSwipeMove = .now
+                }
+            }
             .onEnded { value in
                 let width = value.translation.width
                 guard abs(width) > abs(value.translation.height) else { return }
@@ -238,7 +248,8 @@ struct InsightBannerStack: View {
 
     private var tickTile: some View {
         Button {
-            if let current { tick(current) }
+            guard let current, Date.now.timeIntervalSince(lastSwipeMove) > 0.35 else { return }
+            tick(current)
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: "checkmark")
