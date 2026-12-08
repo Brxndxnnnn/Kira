@@ -18,6 +18,9 @@ nonisolated struct ExpenseSource: RawRepresentable, Hashable, Sendable {
     static let payNow = ExpenseSource(rawValue: "payNow")
     static let payLah = ExpenseSource(rawValue: "payLah")
     static let bankTransfer = ExpenseSource(rawValue: "bankTransfer")
+    /// A NETS QR code paid from the bank app. The payee is a shop, so unlike a
+    /// transfer it is categorised from the merchant's name.
+    static let netsQR = ExpenseSource(rawValue: "netsQR")
 
     var label: String {
         switch self {
@@ -28,6 +31,7 @@ nonisolated struct ExpenseSource: RawRepresentable, Hashable, Sendable {
         case .payNow: "PayNow"
         case .payLah: "PayLah!"
         case .bankTransfer: "Bank transfer"
+        case .netsQR: "NETS QR"
         default: rawValue.capitalized
         }
     }
@@ -39,6 +43,7 @@ nonisolated struct ExpenseSource: RawRepresentable, Hashable, Sendable {
         case .applePayNotification: "bell.badge.fill"
         case .siri: "mic.fill"
         case .payNow, .payLah, .bankTransfer: "arrow.left.arrow.right.circle.fill"
+        case .netsQR: "qrcode"
         default: "tray.and.arrow.down.fill"
         }
     }

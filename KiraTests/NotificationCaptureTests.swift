@@ -28,6 +28,11 @@ enum NotificationSamples {
         app: "Gmail", title: "PayLah! Alerts", subtitle: "Transaction Alerts",
         body: "Transaction Alerts Problems viewing this email? Select \"always display images\". Transaction Ref: IPS00000000000000000 Dear Sir / Madam, We refer to your PayLah! Scan & Pay Transfer dated 07 Dec. We are"
     )
+    /// Paying a shop's NETS QR code from digibank (December 2026).
+    static let netsScanAndPay = PaymentNotification(
+        app: "DBS digibank", title: "DBS digibank", subtitle: nil,
+        body: "Your NETS Scan & Pay transaction of S$8.80 from A/C ending 1234 to KOPI CORNER on 06 Dec 12:49 SGT was successful. If unauthorised, call +65 63272265."
+    )
     static let payNowSentEmail = PaymentNotification(
         app: "Gmail", title: "ibanking.alert@dbs.com", subtitle: "iBanking Alerts",
         body: "Dear Customer, We refer to your PAYNOW dated 06 Dec. We are pleased to confirm that the transaction was completed. Date & Time: 06 Dec 16:57 (SGT) Amount: SGD1."
@@ -103,6 +108,25 @@ struct NotificationReaderTests {
         #expect(payment.amount == 1)
         #expect(payment.counterparty == "Tan Ah Kow")
         #expect(payment.date == TestSupport.date(2026, 12, 6, hour: 16, minute: 56))
+    }
+
+    @Test func netsScanAndPayFromDigibankIsMoneySpentAtTheShop() throws {
+        let reading = NotificationReader.read(NotificationSamples.netsScanAndPay, now: now)
+        guard case .spent = reading else { Issue.record("expected money spent, got \(reading)"); return }
+        let payment = try payment(reading)
+        #expect(payment.amount == Decimal(string: "8.80"))
+        #expect(payment.currencyCode == "SGD")
+        #expect(payment.counterparty == "KOPI CORNER", "left for the merchant cleaner, not made a person's name")
+        #expect(payment.account == "DBS A/C 1234")
+        #expect(payment.service == "NETS")
+        #expect(payment.date == TestSupport.date(2026, 12, 6, hour: 12, minute: 49))
+    }
+
+    /// The same sentence quoted in an email isn't logged a second time.
+    @Test func netsScanAndPayIsOnlyReadFromTheApp() {
+        var notification = NotificationSamples.netsScanAndPay
+        notification.app = "Gmail"
+        #expect(NotificationReader.read(notification, now: now) == .ignored)
     }
 
     /// Paying a shop by QR code is a "Scan & Pay Transfer", not a "Transfer".
@@ -211,6 +235,29 @@ struct NotificationPipelineTests {
         let reading = NotificationReader.read(notification, now: now)
         guard let capture = RawCapture(reading, from: notification, receivedAt: now) else { return nil }
         return try CapturePipeline().ingest(capture, in: context)
+    }
+
+    /// A NETS payment is to a shop: it's categorised from the name like a card
+    /// payment, rather than asking what it was for like a transfer.
+    @Test func netsScanAndPayIsAShopPaymentCategorisedByName() throws {
+        let context = try TestSupport.makeContext()
+        let result = try #require(try ingest(NotificationSamples.netsScanAndPay, in: context))
+        #expect(result.outcome == .logged)
+        let expense = result.expense
+        #expect(expense.status == .confirmed)
+        #expect(expense.kind == .spent)
+        #expect(expense.amount == Decimal(string: "8.80"))
+        #expect(expense.merchant == "Kopi Corner")
+        #expect(expense.card?.name == "DBS A/C 1234")
+        #expect(expense.source == .netsQR)
+        #expect(expense.source.isTransfer == false)
+        #expect(expense.needsCategory == false)
+        #expect(expense.category?.name == "Food & Drink")
+        #expect(expense.date == TestSupport.date(2026, 12, 6, hour: 12, minute: 49))
+
+        // The shortcut can run twice for one notification.
+        let again = try #require(try ingest(NotificationSamples.netsScanAndPay, in: context))
+        #expect(again.outcome == .duplicate)
     }
 
     @Test func payNowSentIsAConfirmedExpense() throws {

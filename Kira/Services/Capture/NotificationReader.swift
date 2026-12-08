@@ -74,6 +74,7 @@ nonisolated enum NotificationReader {
         // same sentence can't log the payment a second time.
         if origin != .mail {
             if let payment = digibankPayNowSent(text, now: now) { return .spent(payment) }
+            if let payment = digibankNETSScanAndPay(text, now: now) { return .spent(payment) }
             if let payment = digibankReceived(text, now: now) { return .received(payment) }
             if let payment = notification.lines.lazy.compactMap(payLahReceived).first { return .received(payment) }
         }
@@ -120,6 +121,26 @@ nonisolated enum NotificationReader {
             account: dbsAccount(match[4]),
             service: serviceName(match[1]),
             date: bankDate(match[6], now: now)
+        )
+    }
+
+    /// "Your NETS Scan & Pay transaction of S$8.80 from A/C ending 1234 to KOPI CORNER
+    /// on 08 Dec 12:49 SGT was successful. If unauthorised, call …"
+    ///
+    /// A NETS QR code scanned in digibank: the payee is a shop, so its name is kept
+    /// as the bank wrote it for the merchant cleaner, not turned into a person's name.
+    private static func digibankNETSScanAndPay(_ text: String, now: Date) -> NotificationPayment? {
+        let pattern = #"NETS\s+Scan\s*&\s*Pay\s+transaction\s+of\s+"# + amountPattern
+            + #"\s+from\s+(.+?)\s+to\s+(.+?)\s+on\s+"# + datePattern
+        guard let match = firstMatch(pattern, in: text),
+              let amount = decimal(match[2]) else { return nil }
+        return NotificationPayment(
+            amount: amount,
+            currencyCode: currency(match[1]),
+            counterparty: match[4].trimmingCharacters(in: .whitespaces),
+            account: dbsAccount(match[3]),
+            service: "NETS",
+            date: bankDate(match[5], now: now)
         )
     }
 

@@ -177,6 +177,7 @@ Kira Auto Track's notification trigger catches what the Wallet tap trigger can't
 | Notification | Reading |
 | --- | --- |
 | digibank "Successful PayNow: S$… from A/C ending … to NAME (…), 06 Dec 16:57 SGT" | Money spent, to NAME, at the bank's time |
+| digibank "Your NETS Scan & Pay transaction of S$… from A/C ending … to SHOP on 08 Dec 12:49 SGT was successful" | Money spent at SHOP (source `netsQR`), categorised from the shop's name like a card payment |
 | digibank "You received SGD … from NAME to your A/C ending … on 06 Dec 16:57 SGT" | Money received |
 | PayLah! "NAME has sent you S$…" | Money received |
 | PayLah! "Transfer" email, via the mail app | PayLah! has no push for money sent, and the mail notification is cut off before the amount, so it is logged as a "PayLah! transfer" waiting in Review for the amount. An amount is only used if it is visibly complete (two decimals followed by more text) |
@@ -185,7 +186,7 @@ Kira Auto Track's notification trigger catches what the Wallet tap trigger can't
 
 A tap is reported by both automations. The pipeline treats an Apple Pay capture and a Wallet notification with the same amount within 5 minutes as one payment (`applePayPairWindow`), whichever arrives first. Pairing is one to one: an entry records the report that matched it (`alsoReportedBy`) and absorbs no other, and the nearest unmatched entry is chosen. So two equal taps a minute apart stay two, and a trigger that timed out never makes the next equal payment disappear. `DuplicateTests` covers each ordering.
 
-Notifications are routed by where they came from (`NotificationReader.origin`): bank-app wording is only read from app notifications and email wording only from the mail app (a sender address in the title also marks email). A bank email quoting the app's sentence can't log a payment twice. Only "Successful PayNow" counts as money out; other "Successful …" notifications include top-ups to your own PayLah! wallet, which aren't spending.
+Notifications are routed by where they came from (`NotificationReader.origin`): bank-app wording is only read from app notifications and email wording only from the mail app (a sender address in the title also marks email). A bank email quoting the app's sentence can't log a payment twice. Only "Successful PayNow" and "NETS Scan & Pay" count as money out; other "Successful …" notifications include top-ups to your own PayLah! wallet, which aren't spending.
 
 **Transfers out ask what they were for.** A PayNow or PayLah! payment goes to a person, and the same person can be paid for dinner one day and groceries the next, so Kira doesn't guess or learn rules from the name. The entry is saved without a category and with `needsCategory`; Kira's notification asks "What was it for?", Home's "things to check" card opens `SortTransfersSheet` (one transfer at a time, a tap per category), after Review if payments there need details first, and the detail screen asks too. "Leave Uncategorised" stops the question.
 
