@@ -131,8 +131,8 @@ struct HomeView: View {
         }
 
         if let staleCapture {
-            AttentionCard(symbol: staleCapture.symbol, title: staleCapture.title,
-                          detail: staleCapture.message, tint: .orange) {
+            AttentionCard(symbol: CaptureWarning.symbol, title: staleCapture.title,
+                          detail: CaptureWarning.message, tint: .orange) {
                 router.isShowingSetup = true
             }
             .accessibilityHint("Opens the setup guide")
@@ -167,9 +167,8 @@ struct HomeView: View {
     private var thingsToCheck: Int { needingReview.count + unsortedTransfers.count }
 
     /// Days without an automatic capture, when there have been enough to say so.
-    private var staleCapture: InsightBanner? {
-        let banner = InsightBanners.automation(InsightInputs(now: now, lastCapture: latestCapture.first?.date))
-        return banner?.tone == .warning ? banner : nil
+    private var staleCapture: CaptureWarning? {
+        CaptureWarning(lastCapture: latestCapture.first?.date, now: now)
     }
 
     /// Review first, since an entry may need its amount before it can be sorted;
