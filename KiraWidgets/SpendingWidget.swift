@@ -82,7 +82,16 @@ struct SpendingWidgetView: View {
     // MARK: Small: the month, its total and the two biggest categories
 
     private var small: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        GeometryReader { proxy in
+            smallContent(width: proxy.size.width)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private func smallContent(width: CGFloat) -> some View {
+        let lines = Array(snapshot.categories.prefix(2))
+        let nameSize = CategoryRankRow.nameSize(lines, currency: snapshot.currencyCode, width: width, compact: true)
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 WidgetWordmark(height: 24)
                 Spacer(minLength: 0)
@@ -100,8 +109,9 @@ struct SpendingWidgetView: View {
                 emptyMessage
             } else {
                 VStack(spacing: 8) {
-                    ForEach(snapshot.categories.prefix(2)) { line in
-                        CategoryRankRow(line: line, largest: largest, currency: snapshot.currencyCode, compact: true)
+                    ForEach(lines) { line in
+                        CategoryRankRow(line: line, largest: largest, currency: snapshot.currencyCode,
+                                        compact: true, nameSize: nameSize)
                     }
                 }
             }
@@ -112,6 +122,10 @@ struct SpendingWidgetView: View {
 
     private var medium: some View {
         GeometryReader { proxy in
+            let lines = Array(snapshot.categories.prefix(3))
+            // The column right of the divider (1pt, 12pt either side).
+            let column = proxy.size.width * 0.58 - 25
+            let nameSize = CategoryRankRow.nameSize(lines, currency: snapshot.currencyCode, width: column, compact: false)
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     WidgetWordmark(height: 26)
@@ -142,8 +156,9 @@ struct SpendingWidgetView: View {
                         emptyMessage.frame(maxHeight: .infinity)
                     } else {
                         VStack(spacing: 10) {
-                            ForEach(snapshot.categories.prefix(3)) { line in
-                                CategoryRankRow(line: line, largest: largest, currency: snapshot.currencyCode, compact: false)
+                            ForEach(lines) { line in
+                                CategoryRankRow(line: line, largest: largest, currency: snapshot.currencyCode,
+                                                compact: false, nameSize: nameSize)
                             }
                         }
                         .frame(maxHeight: .infinity)
@@ -203,6 +218,8 @@ private struct CategoryRankRow: View {
     let largest: Double
     let currency: String
     let compact: Bool
+    /// The same for every row in the widget: see `WidgetNameSize`.
+    let nameSize: CGFloat
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -211,12 +228,12 @@ private struct CategoryRankRow: View {
                     .fill(Color(hex: line.colorHex))
                     .frame(width: compact ? 7 : 8, height: compact ? 7 : 8)
                 Text(line.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: nameSize, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .truncationMode(.tail)
                 Spacer(minLength: 2)
-                Text(compact ? Money.formatCompact(line.total, currency: currency) : Money.format(line.total, currency: currency))
+                Text(Self.amount(line, currency: currency, compact: compact))
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -239,6 +256,20 @@ private struct CategoryRankRow: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(line.name), \(Money.format(line.total, currency: currency)), \(Int((line.fraction * 100).rounded())) percent")
+    }
+
+    static func amount(_ line: SpendingSnapshot.CategoryLine, currency: String, compact: Bool) -> String {
+        compact ? Money.formatCompact(line.total, currency: currency) : Money.format(line.total, currency: currency)
+    }
+
+    /// One name size for all the rows: the dot, the three gaps and the spacer's
+    /// minimum are what the row spends besides the name and the amount.
+    static func nameSize(_ lines: [SpendingSnapshot.CategoryLine], currency: String, width: CGFloat, compact: Bool) -> CGFloat {
+        let fixed: CGFloat = compact ? 7 + 3 * 6 + 2 : 8 + 3 * 8 + 2
+        return WidgetNameSize.shared(
+            rows: lines.map { ($0.name, amount($0, currency: currency, compact: compact)) },
+            roomBesideAmount: width - fixed
+        )
     }
 
     private var bar: some View {
