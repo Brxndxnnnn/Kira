@@ -2,9 +2,17 @@
 
 [![CI](https://github.com/Brxndxnnnn/Kira/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Brxndxnnnn/Kira/actions/workflows/ci.yml)
 
-A native iOS expense tracker for Singapore that logs Apple Pay payments automatically through the Shortcuts "Transaction" automation. Everything stays on the device: no accounts, no analytics, no network calls, no third-party dependencies.
+A native iOS expense tracker for Singapore that logs payments automatically through Shortcuts automations: Apple Pay taps, plus the payment notifications from Wallet, DBS digibank, DBS PayLah! and the mail app. Everything stays on the device: no accounts, no analytics, no network calls, no third-party dependencies.
 
-**Status:** all four version 1 milestones are built. Everything has been built, unit tested and looked at in the Simulator. What the Simulator cannot do is fire the Wallet automation, so capture has only been exercised there through a debug hook; the real trigger, and the Shortcuts screens the setup guide describes, need an iPhone (see [DEVICE_TESTS.md](DEVICE_TESTS.md)). See [Milestones](#milestones).
+## What it does
+
+- **Logs payments by itself.** One shared shortcut, Kira Auto Track, sends Apple Pay taps and payment notifications to Kira: Apple Pay in shops, online and in apps; PayNow sent and received; NETS QR paid in digibank; PayLah! received; PayLah! sent and Scan & Pay (from PayLah!'s email). See [Capture](#capture).
+- **Sorts them.** Merchant names are cleaned up and categorised from a built-in list of Singapore merchants and the rules the user's own corrections leave behind. Transfers to people ask what they were for.
+- **Shows where the money goes.** Home has the month's total against last month, a spend ring for each day (its categories, against your usual day), and spending by category or by what paid; tap a day to see just that day. There are Home Screen and Lock Screen widgets and a Live Activity after each payment.
+- **Splits bills.** Divide a payment evenly, by amount, or item by item from a scanned receipt, then track who has paid back.
+- **Keeps it reviewable.** Anything Kira can't read in full waits in Review with the original text, rather than being dropped or guessed.
+
+**Status:** version 1 is complete, and everything since is listed in [CHANGELOG.md](CHANGELOG.md). Capture runs on a real iPhone; the Simulator can't fire the Shortcuts triggers, so there it is exercised through a debug hook. What can only be checked on a device is tracked in [DEVICE_TESTS.md](DEVICE_TESTS.md).
 
 ## Requirements
 
@@ -57,25 +65,39 @@ SwiftUI + SwiftData, MVVM with a small service layer. The project uses Xcode's s
 
 ```
 Kira/
-  App/            KiraApp (entry point), RootView (tab shell), AppRouter (cross-tab navigation)
-  DesignSystem/   Theme (spacing, radii, motion, palette, fonts), Components (cards, rows, chips, empty states)
-  Models/         SwiftData models: Expense, Category, MerchantRule, Card
-  Services/       KiraStore (container), Seeder (default categories), Money (formatting),
-                  ExpenseEditor (user-driven mutations), CSVExporter, DataEraser,
+  App/            KiraApp (entry point), RootView (tab shell and AppRouter, cross-tab navigation)
+  DesignSystem/   Theme (spacing, radii, motion, palette, fonts), Components (cards, rows, chips, empty states),
+                  FlowLayout, Monogram, ScrollToTop
+  Models/         SwiftData models: Expense, Category, MerchantRule, Card, SplitShare (+ SplitMath)
+  Services/       KiraStore (container), Seeder (default categories), ExpenseEditor and SplitEditor
+                  (user-driven changes), SpendingSnapshotWriter (widget data), CSVExporter, DataEraser,
                   SampleData (debug only)
     Capture/      RawCapture + CapturePipeline, AmountParser, MerchantCleaner, Categorizer,
-                  CaptureCoordinator, CaptureJournal, CaptureNotifier
-  Intents/        LogWalletTransaction, LogPaymentNotification, AddExpense (+ CategoryEntity, KiraShortcuts)
+                  NotificationReader + NotificationCapture, CaptureCoordinator, CaptureJournal,
+                  CaptureNotifier, CaptureStatus, PaymentActivity
+    Calendar/     SpendCalendar (day totals, usual day, ring segments, month grid)
+    SplitBill/    ReceiptScanner, the two extractors, ReceiptTextParser, ReceiptReconciler,
+                  ReceiptValidator, ReceiptSplit, SplitAllocator, ReceiptImagePreflight
+  Intents/        LogPayment (Kira Auto Track), LogWalletTransaction, LogPaymentNotification, AddExpense
   Features/
-    Home/         HomeSummary (pure derivation), HomeView, CategoryBreakdownCard
-    Transactions/ TransactionsViewModel (search, filters, day grouping), list, detail, category picker
+    Home/         HomeView, HomePeriodView + PeriodData, HomePeriod (date arithmetic), OverviewCard,
+                  SpendingBreakdownCard, HomeSummary (pure derivation), CaptureWarning, CaptureStatusView
+    Calendar/     SpendRing
+    Transactions/ TransactionsViewModel (search, filters, day grouping), list, detail, category picker,
+                  SortTransfersSheet
     Editor/       AmountEntry (amount rules), ExpenseEditorViewModel, sheet
     Onboarding/   OnboardingView (welcome pages, then the guide)
-    Setup/        SetupStep (the guide's steps and screenshots), SetupGuideView, SetupScreenshots, VerifySetupView
+    Setup/        SetupStep (the guide's steps and screenshots), SetupGuideView, SetupScreenshotView,
+                  VerifySetupView, NotificationSetupView, NotificationPreview
     Review/       ReviewView (queue of needs-review captures)
+    Split/        SplitBillSheet, SplitCard (who owes what, linking payments)
     SplitBill/    ReceiptScanSheet (scan / photo), ReceiptReviewView (check the scan)
     Settings/     SettingsView, CategoriesView, MerchantRulesView, CardsView,
                   ExportSheet, SwatchPickers (colour and icon pickers)
+KiraShared/       Code shared with the extensions: Money, SpendingSnapshot, PaymentSummary, PaymentCardView,
+                  WidgetNameSize
+KiraWidgets/      Home Screen and Lock Screen widgets, payment Live Activity
+KiraNotificationContent/  The expanded "payment logged" notification
 KiraTests/        Swift Testing unit tests
 Config/           Entitlements
 ```
@@ -95,9 +117,9 @@ The store is a single SwiftData file in the App Group container (`KiraStore.stor
 
 | Model | Notes |
 | --- | --- |
-| `Expense` | `amount` (Decimal), `currencyCode`, cleaned `merchant` plus `rawMerchant`, `category`, `card`, `date`, `source`, `status` (`confirmed` / `needsReview`), `kind` (`spent` / `received`), `needsCategory`, `alsoReportedBy`, `note`, `rawInput` |
+| `Expense` | `amount` (Decimal), `currencyCode`, cleaned `merchant` plus `rawMerchant`, `category`, `card`, `date`, `source`, `status` (`confirmed` / `needsReview`), `kind` (`spent` / `received`), `needsCategory`, `categoryIsManual` (chosen by hand, so "update past payments" leaves it alone), `alsoReportedBy`, `note`, `rawInput` |
 | `Category` | `name`, SF Symbol, hex colour, sort order. Deleting one un-categorises its expenses and removes its rules |
-| `MerchantRule` | normalised `pattern` → `category` |
+| `MerchantRule` | normalised `pattern` → `category`. `forTransfers` marks a rule made with "Always" on a transfer, matched only on that person's exact name and only for transfers |
 | `SplitShare` | One person's part of a split bill: `name` (empty shows "Person N"), `amount`, `order` (0 is you), `paidInCash`, `paidAt`, the bill (`expense`) and the money-received entry that paid it (`payment`). Deleting a bill deletes its shares; deleting the money received makes the share unpaid again |
 | `Card` | A card, bank account or wallet, named as its source reports it ("DBS Altitude Visa", "DBS A/C 1234", "PayLah!"), optional `nickname`, colour, `lastUsedAt`. Home shows them under "Paid With" |
 
@@ -117,7 +139,7 @@ Editing a split keeps who has paid, by position. Changing the bill's amount re-d
 
 - **Tapping the tab you are on** goes back to the list if inside an entry, otherwise scrolls to the top, as across iOS (`AppRouter.reselect`). The scroll goes through UIKit (`scrollsToTop(on:)`) so large titles and the search bar open out again, as tapping the status bar does. There is no floating scroll-to-top button, which isn't an iOS convention.
 - **Categories** can be added, renamed, recoloured, reordered and deleted. Names are unique (ignoring case), because Shortcuts and the Add Expense intent refer to a category by name. Deleting a category leaves its expenses Uncategorised and removes the merchant rules that pointed to it.
-- **Merchant rules** are written by Kira when a category is corrected by hand, and can be added or edited directly. A rule matches when the merchant name contains its text; the longest matching rule wins. Rules affect new captures only.
+- **Merchant rules** are written by Kira when a category is corrected by hand, and can be added or edited directly. A rule matches when the merchant name contains its text; the longest matching rule wins. Rules apply to new captures; past payments change only when the user accepts Kira's offer to update them (see [Calendar and spend rings](#calendar-and-spend-rings)). Transfer rules, made with "Always" on a transfer, are listed in their own section.
 - **Cards** are created by the pipeline; the user can give one a nickname and a colour, or delete it (its payments stay, without a card).
 - **CSV export** (`CSVExporter`) writes every expense, newest first, to a file in the app's temporary folder and hands it to the share sheet. The format is RFC 4180 with CRLF line endings and a UTF-8 byte-order mark (for Excel). Columns: Date, Time, Merchant, Amount, Currency, Category, Card, Source, Status, Note, Original Merchant. Dates are in the device's time zone; amounts are plain decimals with the currency's usual decimal places; an unread amount is left blank. Text that a spreadsheet would run as a formula (starting with `=`, `+`, `-` or `@`) gets a leading apostrophe. Each export deletes the previous file.
 - **Erase All Data** (`DataEraser`) deletes every expense, card, rule and category, reinstalls the default categories, resets preferences, empties the capture journal and export folder, clears Kira's notifications, and shows onboarding again. It cannot remove the automation in Shortcuts, and says so before erasing.
@@ -183,7 +205,7 @@ Kira Auto Track's notification trigger catches what the Wallet tap trigger can't
 | digibank "Your NETS Scan & Pay transaction of S$… from A/C ending … to SHOP on 08 Dec 12:49 SGT was successful" | Money spent at SHOP (source `netsQR`), categorised from the shop's name like a card payment |
 | digibank "You received SGD … from NAME to your A/C ending … on 06 Dec 16:57 SGT" | Money received |
 | PayLah! "NAME has sent you S$…" | Money received |
-| PayLah! "Transfer" email, via the mail app | PayLah! has no push for money sent, and the mail notification is cut off before the amount, so it is logged as a "PayLah! transfer" waiting in Review for the amount. An amount is only used if it is visibly complete (two decimals followed by more text) |
+| PayLah! "Transfer" and "Scan & Pay Transfer" emails, via the mail app | PayLah! has no push for money sent, and the mail notification is cut off before the amount, so it is logged as a "PayLah! transfer" waiting in Review for the amount. An amount is only used if it is visibly complete (two decimals followed by more text). Waiting amounts are filled in one after another, with an Open PayLah! button to check History |
 | DBS PayNow emails | Ignored: the digibank notification already has every detail |
 | Wallet | Always a payment. Its wording isn't confirmed yet; Title as card, Subtitle as merchant and Body as amount is tried first, and anything unreadable goes to Review with the text kept |
 
@@ -191,7 +213,7 @@ A tap is reported by both automations. The pipeline treats an Apple Pay capture 
 
 Notifications are routed by where they came from (`NotificationReader.origin`): bank-app wording is only read from app notifications and email wording only from the mail app (a sender address in the title also marks email). A bank email quoting the app's sentence can't log a payment twice. Only "Successful PayNow" and "NETS Scan & Pay" count as money out; other "Successful …" notifications include top-ups to your own PayLah! wallet, which aren't spending.
 
-**Transfers out ask what they were for.** A PayNow or PayLah! payment goes to a person, and the same person can be paid for dinner one day and groceries the next, so Kira doesn't guess or learn rules from the name. The entry is saved without a category and with `needsCategory`; Kira's notification asks "What was it for?", Home's "things to check" card opens `SortTransfersSheet` (one transfer at a time, a tap per category), after Review if payments there need details first, and the detail screen asks too. "Leave Uncategorised" stops the question.
+**Transfers out ask what they were for.** A PayNow or PayLah! payment goes to a person, and the same person can be paid for dinner one day and groceries the next, so Kira doesn't guess or learn ordinary merchant rules from the name; only an explicit "Always" makes a transfer rule. The entry is saved without a category and with `needsCategory`; Kira's notification asks "What was it for?", Home's "things to check" card opens `SortTransfersSheet` (one transfer at a time, a tap per category), after Review if payments there need details first, and the detail screen asks too. "Leave Uncategorised" stops the question.
 
 **PayLah! money sent** has no amount in its notification, so the entry waits in Review (`isAwaitingAmount`) with its own wording ("We noticed you sent money with PayLah!…"). The detail screen shows an **Add Amount** button where the amount would be; tapping any amount opens the editor.
 
@@ -264,7 +286,7 @@ Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsRevie
 
 Three folders sit beside the app:
 
-- `KiraShared/` is compiled into the app and both extensions: money formatting, the `SpendingSnapshot` the widget reads, the `PaymentSummary` a confirmation shows, and the shared `PaymentCardView`.
+- `KiraShared/` is compiled into the app and both extensions: money formatting, the `SpendingSnapshot` the widget reads, the `PaymentSummary` a confirmation shows, the shared `PaymentCardView`, and `WidgetNameSize`, which gives the widget's category names one size.
 - `KiraWidgets/` is the WidgetKit extension: the "This Month" widget (small, medium, Lock Screen) and the payment Live Activity. The Home Screen widgets are always dark, with their own copy of the silver wordmark (`KiraWidgets/Assets.xcassets`), and rank the biggest categories with bars drawn against the largest.
 - `KiraNotificationContent/` draws Kira's card when a "payment logged" notification is expanded.
 
@@ -284,5 +306,7 @@ The widget needs the App Group, so it shows "Open Kira to start" in builds signe
 2. **Done** — `LogWalletTransaction` and `AddExpense` intents, amount parsing, merchant clean-up, categorisation, duplicate guard.
 3. **Done** — Onboarding, setup guide, Verify setup, capture status, Review.
 4. **Done** — Settings (categories, merchant rules, cards, notifications, CSV export, erase all data) and a polish pass on motion, empty states and accessibility.
+
+Since version 1: split bills and paying back, payment notifications and one-tap setup with Kira Auto Track, widgets and the Live Activity, receipt scanning, spend rings and a simpler Home built around them, and NETS QR. [CHANGELOG.md](CHANGELOG.md) has the details.
 
 Anything that can only be checked on a physical iPhone is tracked in [DEVICE_TESTS.md](DEVICE_TESTS.md).

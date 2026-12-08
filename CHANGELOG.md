@@ -6,6 +6,9 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- Scan a receipt to split a bill item by item. Kira reads it on the iPhone (camera or photo), shows what it read beside the photo to check, and keeps the reading whose items, tax and total add up. Then tap who had each item; an item with a quantity can be split into pieces. The photo is never saved.
+- Spend rings on Home: a ring for each day fills against your usual day, coloured by category. Tap a day to see its spending and payments; open the month to see every day.
+- After changing a payment's category, Kira offers to update past payments to the same merchant, and for a transfer to always put payments to that person in that category. Categories you picked yourself are never changed.
 - NETS QR payments made in DBS digibank are logged from digibank's "NETS Scan & Pay" notification. They're saved as payments to the shop and categorised from its name, like an Apple Pay payment, instead of asking what they were for.
 - PayLah! payments waiting for their amount are filled in one after another: each says when it was made ("PayLah! payment, 7 Dec at 2:16 pm"), has an Open PayLah! button to check History, and Save and Next opens the next one.
 - One-tap setup on iOS 27: the guide adds Kira Auto Track, a ready-made shortcut that logs Apple Pay taps and reads payment notifications from Wallet, DBS digibank, DBS PayLah! and the Gmail, Mail and Outlook apps. Setup is five pages instead of eighteen: add the shortcut, open it, turn on its two switches, allow notifications, make a payment. Before iOS 27 the guide still builds the Apple Pay automation by hand.
