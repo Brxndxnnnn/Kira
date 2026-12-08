@@ -35,6 +35,7 @@ extension RawCapture {
         switch service.lowercased() {
         case "paynow": .payNow
         case "paylah!", "paylah": .payLah
+        case "nets": .netsQR
         default: .bankTransfer
         }
     }
