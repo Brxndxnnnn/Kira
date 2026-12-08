@@ -26,6 +26,7 @@ struct NotificationSetupView: View {
 
             Section("What it catches") {
                 coverage("PayNow sent and received", detail: "From the DBS digibank notification.", symbol: "arrow.left.arrow.right")
+                coverage("NETS QR in digibank", detail: "From the DBS digibank notification. Logged to the shop and categorised like a card payment.", symbol: "qrcode")
                 coverage("PayLah! received", detail: "From the PayLah! notification.", symbol: "arrow.down.left")
                 coverage("PayLah! sent", detail: "PayLah! only emails these, and the email's notification is cut off before the amount. Kira logs the transfer for you to add the amount.", symbol: "envelope.fill")
                 coverage("Apple Pay online", detail: "From Wallet's notification. A tap also sends one; Kira keeps just one entry.", symbol: "wave.3.right")

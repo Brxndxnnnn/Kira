@@ -133,7 +133,7 @@ Editing a split keeps who has paid, by position. Changing the bill's amount re-d
 
 ### Setting up the automation
 
-Kira cannot create the automation itself, but on iOS 27 it doesn't have to be built by hand. **Kira Auto Track** is a ready-made shortcut shared from iCloud (`SetupStep.autoTrackURL`) with two triggers joined by "or" — **When I receive a notification from Wallet, DBS digibank, DBS PayLah! or Gmail**, and **When Any Card is tapped** — and one action, **Log Payment** (Kira), whose seven fields are already filled from the triggers: App, Title, Subtitle and Body from the Notification, Amount, Merchant and Card or Pass from the Transaction. Show When Run and Notify are off. Each run, only the trigger that fired fills its fields; `PaymentRun` decides which one that was, and a run with nothing in either is ignored.
+Kira cannot create the automation itself, but on iOS 27 it doesn't have to be built by hand. **Kira Auto Track** is a ready-made shortcut shared from iCloud (`SetupStep.autoTrackURL`) with two triggers joined by "or" — **When I receive a notification from Wallet, DBS digibank, DBS PayLah!, Gmail, Mail or Outlook**, and **When Any Card is tapped** — and one action, **Log Payment** (Kira), whose seven fields are already filled from the triggers: App, Title, Subtitle and Body from the Notification, Amount, Merchant and Card or Pass from the Transaction. Show When Run and Notify are off. Each run, only the trigger that fired fills its fields; `PaymentRun` decides which one that was, and a run with nothing in either is ignored.
 
 A shared shortcut keeps its triggers, apps and field mappings, but arrives with each trigger's **Automation** switch off (iOS 27.3 labels it **Enabled**), and apps the user doesn't have show as greyed-out placeholders. So setup is: open the link → **Add Shortcut** → touch and hold Kira Auto Track → **Edit** → **Edit** → tap the arrow on each trigger and switch Automation on → back. To change the shortcut, edit it, share it again (Copy iCloud Link) and replace the URL: a shared link is a snapshot.
 
@@ -180,6 +180,7 @@ Kira Auto Track's notification trigger catches what the Wallet tap trigger can't
 | Notification | Reading |
 | --- | --- |
 | digibank "Successful PayNow: S$… from A/C ending … to NAME (…), 06 Dec 16:57 SGT" | Money spent, to NAME, at the bank's time |
+| digibank "Your NETS Scan & Pay transaction of S$… from A/C ending … to SHOP on 08 Dec 12:49 SGT was successful" | Money spent at SHOP (source `netsQR`), categorised from the shop's name like a card payment |
 | digibank "You received SGD … from NAME to your A/C ending … on 06 Dec 16:57 SGT" | Money received |
 | PayLah! "NAME has sent you S$…" | Money received |
 | PayLah! "Transfer" email, via the mail app | PayLah! has no push for money sent, and the mail notification is cut off before the amount, so it is logged as a "PayLah! transfer" waiting in Review for the amount. An amount is only used if it is visibly complete (two decimals followed by more text) |
@@ -188,7 +189,7 @@ Kira Auto Track's notification trigger catches what the Wallet tap trigger can't
 
 A tap is reported by both automations. The pipeline treats an Apple Pay capture and a Wallet notification with the same amount within 5 minutes as one payment (`applePayPairWindow`), whichever arrives first. Pairing is one to one: an entry records the report that matched it (`alsoReportedBy`) and absorbs no other, and the nearest unmatched entry is chosen. So two equal taps a minute apart stay two, and a trigger that timed out never makes the next equal payment disappear. `DuplicateTests` covers each ordering.
 
-Notifications are routed by where they came from (`NotificationReader.origin`): bank-app wording is only read from app notifications and email wording only from the mail app (a sender address in the title also marks email). A bank email quoting the app's sentence can't log a payment twice. Only "Successful PayNow" counts as money out; other "Successful …" notifications include top-ups to your own PayLah! wallet, which aren't spending.
+Notifications are routed by where they came from (`NotificationReader.origin`): bank-app wording is only read from app notifications and email wording only from the mail app (a sender address in the title also marks email). A bank email quoting the app's sentence can't log a payment twice. Only "Successful PayNow" and "NETS Scan & Pay" count as money out; other "Successful …" notifications include top-ups to your own PayLah! wallet, which aren't spending.
 
 **Transfers out ask what they were for.** A PayNow or PayLah! payment goes to a person, and the same person can be paid for dinner one day and groceries the next, so Kira doesn't guess or learn rules from the name. The entry is saved without a category and with `needsCategory`; Kira's notification asks "What was it for?", Home's "things to check" card opens `SortTransfersSheet` (one transfer at a time, a tap per category), after Review if payments there need details first, and the detail screen asks too. "Leave Uncategorised" stops the question.
 
@@ -266,7 +267,7 @@ Parsing, merchant clean-up, categorisation, the duplicate guard, the `needsRevie
 Three folders sit beside the app:
 
 - `KiraShared/` is compiled into the app and both extensions: money formatting, the `SpendingSnapshot` the widget reads, the `PaymentSummary` a confirmation shows, and the shared `PaymentCardView`.
-- `KiraWidgets/` is the WidgetKit extension: the "This Month" widget (small, medium, Lock Screen) and the payment Live Activity.
+- `KiraWidgets/` is the WidgetKit extension: the "This Month" widget (small, medium, Lock Screen) and the payment Live Activity. The Home Screen widgets are always dark, with their own copy of the silver wordmark (`KiraWidgets/Assets.xcassets`), and rank the biggest categories with bars drawn against the largest.
 - `KiraNotificationContent/` draws Kira's card when a "payment logged" notification is expanded.
 
 Neither extension opens the data store. The app writes a small `SpendingSnapshot` to the App Group's preferences after every capture and whenever it moves to the background (`SpendingSnapshotWriter`), then asks WidgetKit to reload; the widget only reads it and resets itself on the 1st of the month. Payment details reach the Live Activity through ActivityKit and reach the notification card through the notification's `userInfo`.

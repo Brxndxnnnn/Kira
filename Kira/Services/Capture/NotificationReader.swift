@@ -74,6 +74,7 @@ nonisolated enum NotificationReader {
         // same sentence can't log the payment a second time.
         if origin != .mail {
             if let payment = digibankPayNowSent(text, now: now) { return .spent(payment) }
+            if let payment = digibankNETSScanAndPay(text, now: now) { return .spent(payment) }
             if let payment = digibankReceived(text, now: now) { return .received(payment) }
             if let payment = notification.lines.lazy.compactMap(payLahReceived).first { return .received(payment) }
         }
@@ -123,6 +124,26 @@ nonisolated enum NotificationReader {
         )
     }
 
+    /// "Your NETS Scan & Pay transaction of S$8.80 from A/C ending 1234 to KOPI CORNER
+    /// on 08 Dec 12:49 SGT was successful. If unauthorised, call …"
+    ///
+    /// A NETS QR code scanned in digibank: the payee is a shop, so its name is kept
+    /// as the bank wrote it for the merchant cleaner, not turned into a person's name.
+    private static func digibankNETSScanAndPay(_ text: String, now: Date) -> NotificationPayment? {
+        let pattern = #"NETS\s+Scan\s*&\s*Pay\s+transaction\s+of\s+"# + amountPattern
+            + #"\s+from\s+(.+?)\s+to\s+(.+?)\s+on\s+"# + datePattern
+        guard let match = firstMatch(pattern, in: text),
+              let amount = decimal(match[2]) else { return nil }
+        return NotificationPayment(
+            amount: amount,
+            currencyCode: currency(match[1]),
+            counterparty: match[4].trimmingCharacters(in: .whitespaces),
+            account: dbsAccount(match[3]),
+            service: "NETS",
+            date: bankDate(match[5], now: now)
+        )
+    }
+
     /// "You received SGD 1.00 from TAN AH KOW to your A/C ending 1234 on 06 Dec 16:57 SGT. Didn't expect this? …"
     private static func digibankReceived(_ text: String, now: Date) -> NotificationPayment? {
         let pattern = #"You received\s+"# + amountPattern + #"\s+from\s+(.+?)\s+to your\s+(.+?)\s+on\s+"# + datePattern
@@ -158,19 +179,22 @@ nonisolated enum NotificationReader {
 
     /// The email PayLah! sends for money sent, as the mail app's notification shows it.
     /// PayLah! has no push notification for this, so the email is the only signal.
+    /// A transfer to a friend is a "PayLah! Transfer"; paying a shop by QR code is a
+    /// "PayLah! Scan & Pay Transfer", whose payee is the shop, with no mobile number.
     ///
     /// The notification shows only the start of the email, which usually stops
     /// before the amount. The amount is used only when it is visibly complete
     /// (two decimals followed by more text); "SGD1." is a number cut in half.
     private static func payLahEmail(_ text: String, now: Date) -> NotificationReading? {
-        guard text.range(of: "PayLah! Transfer", options: .caseInsensitive) != nil,
+        guard firstMatch(#"PayLah!\s+(?:Scan\s*&\s*Pay\s+)?Transfer"#, in: text) != nil,
               text.range(of: "refer to your", options: .caseInsensitive) != nil else { return nil }
 
         let amountPattern = #"Amount:\s*(SGD|S\$)\s?(\d[\d,]*\.\d{2})(?=\s)"#
         guard let amount = firstMatch(amountPattern, in: text), let value = decimal(amount[2]) else {
             return .transferWithoutAmount(service: "PayLah!", account: "PayLah!")
         }
-        let payee = firstMatch(#"To:\s*(.+?)\s*\("#, in: text).map { personName($0[1]) } ?? ""
+        // The payee runs up to a friend's "(Mobile ending …)" or, for a shop, the next sentence.
+        let payee = firstMatch(#"To:\s*(.+?)\s*(?:\(|To view|$)"#, in: text).map { personName($0[1]) } ?? ""
         let date = firstMatch(#"Date & Time:\s*"# + datePattern, in: text).flatMap { bankDate($0[1], now: now) }
         return .spent(NotificationPayment(
             amount: value, currencyCode: "SGD", counterparty: payee, account: "PayLah!", service: "PayLah!", date: date
