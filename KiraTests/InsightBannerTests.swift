@@ -96,6 +96,18 @@ struct InsightBannerTests {
         #expect(banner.message.contains("around $2,796"))
     }
 
+    @Test func projectionNeedsNoLastMonthButWaitsForTheFifth() {
+        // Home's total shows the projection even in a first month of use.
+        let first = inputs { $0.monthTotal = 600; $0.dayOfMonth = 15; $0.daysInMonth = 31 }
+        #expect(InsightBanners.projectedMonthTotal(first) == 1240)
+
+        let early = inputs { $0.monthTotal = 100; $0.dayOfMonth = 4; $0.daysInMonth = 31 }
+        #expect(InsightBanners.projectedMonthTotal(early) == nil)
+
+        let nothing = inputs { $0.dayOfMonth = 15; $0.daysInMonth = 31 }
+        #expect(InsightBanners.projectedMonthTotal(nothing) == nil)
+    }
+
     @Test func monthlyEarlyOrWithoutLastMonthNamesTheTopCategory() throws {
         let top = InsightInputs.TopCategory(name: "Transport", total: 126, fraction: 0.42)
         let noHistory = try #require(monthly { $0.monthTotal = 300; $0.dayOfMonth = 15; $0.topCategory = top })

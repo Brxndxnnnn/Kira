@@ -31,6 +31,9 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Changed
 
+- Home is laid out around one card: this month's spending ("Spent this month"), a week of spend rings (each day's spending by category, against your usual day) and today's total. Tap a day to see that day, and the whole of Home follows it; tap the month to see every day's ring. Things to check comes straight after. Spending by category and by card is one card with a switch, as ranked bars instead of a donut.
+- Home's recent payments show the time for today and "Yesterday" for yesterday, without the card name, so the line isn't cut off.
+
 - New Home Screen widget design: dark, with the silver Kira wordmark, the month's total and the biggest categories as ranked bars. The small widget shows the top two; the medium one shows the top three with each one's share of the month and the number of payments.
 - The setup guide's test payment, and the "Last captured" status, also count a PayNow or PayLah! transfer, not only an Apple Pay tap.
 - New app icon: "Kira" in silver script on black, matching the Home wordmark, with dark and tinted versions for iOS's Home Screen styles. Home shows the "Kira" wordmark at the top left in place of the title.

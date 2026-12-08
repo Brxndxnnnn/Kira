@@ -93,6 +93,22 @@ struct SpendCalendarTests {
         #expect(summary.accessibilityLabel(calendar: calendar).contains("mostly Food & Drink and Transport"))
     }
 
+    @Test func aDayPastDoubleSaysHowManyTimes() throws {
+        let context = try TestSupport.makeContext()
+        let day = TestSupport.date(2026, 3, 10)
+        var expenses = (1...5).map { TestSupport.addExpense("40.00", date: TestSupport.date(2026, 3, $0), in: context) }
+        expenses.append(TestSupport.addExpense("109.20", date: day, in: context))
+        let summary = try #require(month(expenses).summary(for: day, calendar: calendar))
+        #expect(summary.statusPhrase == "2.7× your usual day")
+    }
+
+    @Test func onlyALightDayIsColoured() {
+        // Spending more isn't a warning, the same rule as Home's comparison.
+        #expect(SpendStatus.under.color == .green)
+        #expect(SpendStatus.near.color == .primary)
+        #expect(SpendStatus.over.color == .primary)
+    }
+
     // MARK: Segments
 
     @Test func sevenCategoriesBecomeFourSegments() throws {

@@ -24,8 +24,13 @@ Verified in the Simulator already: build, unit tests, and a visual check of Home
 ### Home
 
 - [ ] The month total counts up when the screen first appears and when a new expense is added.
-- [ ] The donut sweeps in. Touching a sector highlights it and shows its name, amount and share in the centre; tapping a legend row does the same and tapping it again clears it.
-- [ ] The comparison pill reads sensibly against your real data.
+- [ ] The comparison pill reads sensibly against your real data, and doesn't appear when there's nothing to compare.
+- [ ] The Today row shows today's spending; tapping it, or any day's ring, shows that day, and the whole of Home follows (Spending card, payments list).
+- [ ] "‹ December", or tapping the same ring again, goes back to the month.
+- [ ] ‹ stops at the month (or day) of your oldest entry, › at today; with neither possible there are no arrows.
+- [ ] The label opens the month grid; a day tapped there opens that day.
+- [ ] Look at a past day, leave Kira for more than 5 minutes, come back: Home is on this month.
+- [ ] Spending switches between Category and Card, and its bars add up with Other.
 - [ ] The "needs review" banner (only shown when something needs review) opens Transactions filtered to those entries.
 
 ### Transactions

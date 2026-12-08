@@ -38,11 +38,12 @@ enum SpendStatus: Equatable {
         self = fraction <= 0.7 ? .under : fraction <= 1 ? .near : .over
     }
 
+    /// The same rule as Home's comparison: spending more isn't a mistake to be
+    /// warned about, so only a light day is coloured, as good news.
     var color: Color {
         switch self {
         case .under: .green
-        case .near: .orange
-        case .over: .red
+        case .near, .over: .primary
         }
     }
 
@@ -104,6 +105,9 @@ struct DaySpendSummary: Equatable {
         case .unavailable: return nil
         }
         switch status {
+        // "273% over" is hard to picture; past double, say how many times.
+        case .over where fillFraction >= 2:
+            return "\(fillFraction.formatted(.number.precision(.fractionLength(1))))× \(basis)"
         case .over: return "\(percent)% over \(basis)"
         case .near, .under:
             return percent == 0 ? "right on \(basis)" : "\(percent)% under \(basis)"

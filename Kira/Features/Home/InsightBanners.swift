@@ -134,10 +134,7 @@ enum InsightBanners {
     static func monthly(_ inputs: InsightInputs, calendar: Calendar = .current) -> InsightBanner? {
         guard inputs.monthTotal > 0 else { return nil }
 
-        if inputs.dayOfMonth >= projectionFromDay, inputs.lastMonthTotal > 0, inputs.daysInMonth > 0 {
-            // Today only counts as far as it has gone, or the projection runs low in the morning.
-            let elapsed = max(inputs.daysElapsed ?? Double(inputs.dayOfMonth), 1)
-            let projected = (inputs.monthTotal / Decimal(elapsed) * Decimal(inputs.daysInMonth)).rounded(scale: 0)
+        if inputs.lastMonthTotal > 0, let projected = projectedMonthTotal(inputs) {
             let ratio = ((projected - inputs.lastMonthTotal) / inputs.lastMonthTotal * 100).doubleValue
             let percent = Int(ratio.rounded())
             var style = Date.FormatStyle.dateTime.month(.wide)
@@ -171,6 +168,15 @@ enum InsightBanners {
             title: "\(top.name) leads this month",
             message: "\(Money.format(top.total, currency: inputs.currency)) so far, \(share)% of what you've spent."
         )
+    }
+
+    /// Where the month ends at its current pace, rounded to the dollar. Nil before
+    /// `projectionFromDay`, when a projection swings too much to mean anything.
+    static func projectedMonthTotal(_ inputs: InsightInputs) -> Decimal? {
+        guard inputs.monthTotal > 0, inputs.dayOfMonth >= projectionFromDay, inputs.daysInMonth > 0 else { return nil }
+        // Today only counts as far as it has gone, or the projection runs low in the morning.
+        let elapsed = max(inputs.daysElapsed ?? Double(inputs.dayOfMonth), 1)
+        return (inputs.monthTotal / Decimal(elapsed) * Decimal(inputs.daysInMonth)).rounded(scale: 0)
     }
 
     // MARK: - Automation
