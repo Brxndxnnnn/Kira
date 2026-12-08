@@ -12,7 +12,7 @@ enum Categorizer {
         // User rules: the most specific (longest) matching pattern wins, newest breaking ties.
         let rules = try context.fetch(FetchDescriptor<MerchantRule>())
         let match = rules
-            .filter { !$0.pattern.isEmpty && $0.category != nil && name.contains($0.pattern) }
+            .filter { !$0.forTransfers && !$0.pattern.isEmpty && $0.category != nil && name.contains($0.pattern) }
             .max { ($0.pattern.count, $0.createdAt) < ($1.pattern.count, $1.createdAt) }
         if let category = match?.category { return category }
 
@@ -20,12 +20,64 @@ enum Categorizer {
         return try context.fetch(FetchDescriptor<Category>()).first { $0.name == builtIn }
     }
 
+    /// The "Always" rule the user made for exactly this person, for transfers:
+    /// they go to people, so a merchant rule, a partial match or the built-in
+    /// list never applies, only an explicit choice for that name.
+    static func transferRule(for merchant: String, in context: ModelContext) throws -> Category? {
+        let name = MerchantRule.normalize(merchant)
+        guard !name.isEmpty else { return nil }
+        return try context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.pattern == name && $0.forTransfers }))
+            .max { $0.createdAt < $1.createdAt }?.category
+    }
+
+    /// Keeps "always put payments to this person in this category" for transfers.
+    static func learnTransferRule(person: String, category: Category, in context: ModelContext) {
+        let pattern = MerchantRule.normalize(person)
+        guard !pattern.isEmpty else { return }
+        let existing = (try? context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.pattern == pattern && $0.forTransfers }))) ?? []
+        existing.forEach(context.delete)
+        let rule = MerchantRule(pattern: pattern, category: category)
+        rule.forTransfers = true
+        context.insert(rule)
+    }
+
+    /// Undoes "always put payments to this person in this category".
+    static func forgetTransferRule(person: String, in context: ModelContext) {
+        let pattern = MerchantRule.normalize(person)
+        guard !pattern.isEmpty else { return }
+        let existing = (try? context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.pattern == pattern && $0.forTransfers }))) ?? []
+        existing.forEach(context.delete)
+    }
+
+    /// Once, after the merchant cleaner learned payment prefixes and aliases:
+    /// rewrites rule patterns the way new names are now cleaned, so a rule
+    /// learned from "Netsqr 8821 Kopitiam" still matches a new "Kopitiam".
+    /// Where two rules end up with the same pattern, the newest is kept.
+    static func migrateRulePatterns(in context: ModelContext, defaults: UserDefaults = .standard) {
+        let key = "merchantRulesCleaned.v1"
+        guard !defaults.bool(forKey: key) else { return }
+        let rules = ((try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []).sorted { $0.createdAt > $1.createdAt }
+        var kept: Set<String> = []
+        for rule in rules {
+            let cleaned = MerchantRule.normalize(MerchantCleaner.clean(rule.pattern))
+            if !cleaned.isEmpty { rule.pattern = cleaned }
+            let identity = "\(rule.forTransfers)|\(rule.pattern)"
+            if kept.contains(identity) {
+                context.delete(rule)
+            } else {
+                kept.insert(identity)
+            }
+        }
+        ExpenseEditor.save(context)
+        defaults.set(true, forKey: key)
+    }
+
     /// Remembers "this merchant belongs in this category" after a manual choice.
     /// Choosing no category forgets the merchant's rule.
     static func learn(merchant: String, category: Category?, in context: ModelContext) {
         let pattern = MerchantRule.normalize(merchant)
         guard !pattern.isEmpty, pattern != "unknown merchant" else { return }
-        let existing = (try? context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.pattern == pattern }))) ?? []
+        let existing = (try? context.fetch(FetchDescriptor<MerchantRule>(predicate: #Predicate { $0.pattern == pattern && !$0.forTransfers }))) ?? []
 
         guard let category else {
             existing.forEach(context.delete)

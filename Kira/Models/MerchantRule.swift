@@ -9,6 +9,9 @@ final class MerchantRule {
     var pattern: String
     var category: Category?
     var createdAt: Date
+    /// Made with "Always" for a person paid by transfer. Only these rules apply
+    /// to transfers, matched on the exact name. Defaults so older stores open unchanged.
+    var forTransfers: Bool = false
 
     init(pattern: String, category: Category?) {
         self.pattern = MerchantRule.normalize(pattern)

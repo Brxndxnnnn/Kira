@@ -33,6 +33,7 @@ Debug builds accept these, which is how screens are inspected from the command l
 | `-emptyData` | Run against an empty throwaway store |
 | `-tab transactions` / `-tab settings` | Open on that tab |
 | `-addExpense` | Open the manual-add sheet |
+| `-calendarExpanded` | Open Home with the calendar's month grid showing |
 | `-openFirst` | With `-tab transactions`, push the newest expense's detail |
 | `-showOnboarding` / `-skipOnboarding` | Force or suppress the welcome screens (demo-data launches skip them by default) |
 | `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (`SetupStep` raw value: 0–2 Kira Auto Track from its link, 3–11 the Apple Pay automation by hand before iOS 27, 12 notifications, 13 Verify) |
@@ -194,6 +195,23 @@ Notifications are routed by where they came from (`NotificationReader.origin`): 
 **PayLah! money sent** has no amount in its notification, so the entry waits in Review (`isAwaitingAmount`) with its own wording ("We noticed you sent money with PayLah!…"). The detail screen shows an **Add Amount** button where the amount would be; tapping any amount opens the editor.
 
 The trigger cannot be tested in the Simulator: it fires, but iOS refuses to run the shortcut ("failed Spotlight content hydration").
+
+## Calendar and spend rings
+
+Home has a calendar card under the month total. Collapsed it reads `‹ TODAY ›`, steps a day at a time (never into the future) and shows the selected day's ring; tapping the label opens the month grid, with a ring on every day that has spending. Tapping a day in the grid selects it and collapses; tapping the day's summary opens `DaySpendSheet`, which lists the day's payments by category, flags uncategorised ones, and shows money received apart.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Day summaries | `SpendCalendar`, `DaySpendSummary` | One month at a time, from a query for the month plus the 30 days before today. Counts what Home counts: money spent in the home currency, transfers out included; money received and other currencies are shown but never in the ring. |
+| Denominator | `SpendDenominator` | What a full ring means: the median of the last 30 days that had spending (today left out; needs 5 such days), else the month's biggest day. The UI always says which ("Rings fill vs your usual $42/day"). |
+| Status | `SpendStatus` | Low is good: ≤ 70% green, up to 100% amber, above red. Colours the day number and the amount; the segments keep their category colours. Always also said in words ("182% over your usual day"). |
+| Ring | `SpendRing` | `Canvas` drawing. Arc length = spend ÷ denominator; categories largest first from 12 o'clock with small gaps; at most 4 segments (top 3 + Other, anything under 8° folded in), fractions exact and summing to 1. Over 100% the ring completes and a thin red outer arc shows the overflow, up to one more turn. No denominator: 40% grey. |
+
+Weeks start on the iPhone's first weekday. Reduce Motion turns the expand into a cross-fade.
+
+**Categorising for the calendar.** Choosing a category by hand marks it as the user's (`categoryIsManual`) and then offers to update past payments to the same merchant that weren't sorted by hand, saying how many. For a transfer it offers "Always put payments to TAN WEI MING in Food & Drink": a transfer rule (`MerchantRule.forTransfers`) matched only on that exact name, which new transfers from then on follow. Without it transfers still ask, as before. `MerchantCleaner` also strips Singapore payment prefixes and references ("NETSQR 8821 KOPITIAM" → "Kopitiam", "PAYNOW-OUT TAN WEI MING REF 88213" → "Tan Wei Ming").
+
+Not built from the spec: a two-level taxonomy (subcategories), the LLM classifier (needs a backend), categorising from receipt items (receipts aren't saved), a stored day-summary table (a month is a few hundred rows, summarised in memory), and snapshot tests.
 
 ## Scanning a receipt to split
 

@@ -12,36 +12,31 @@ struct MerchantRulesView: View {
     @State private var isAdding = false
     @State private var deleteCount = 0
 
+    private var merchantRules: [MerchantRule] { rules.filter { !$0.forTransfers } }
+    private var transferRules: [MerchantRule] { rules.filter(\.forTransfers) }
+
     var body: some View {
         List {
-            if !rules.isEmpty {
+            if !merchantRules.isEmpty {
                 Section {
-                    ForEach(rules) { rule in
-                        Button {
-                            editing = rule
-                        } label: {
-                            HStack(spacing: Theme.Spacing.m) {
-                                CategoryIcon(category: rule.category, size: 36)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(rule.pattern)
-                                        .font(.body.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    Text(rule.category.displayName)
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Merchants containing \(rule.pattern) go to \(rule.category.displayName)")
-                        .accessibilityHint("Edits the rule")
+                    ForEach(merchantRules) { rule in
+                        row(rule, label: "Merchants containing \(rule.pattern) go to \(rule.category.displayName)")
                     }
-                    .onDelete(perform: delete)
+                    .onDelete { delete(at: $0, from: merchantRules) }
                 } footer: {
                     Text("A payment whose merchant name contains the text goes to that category. When several rules match, the longest one wins. Rules apply to new payments, not ones already logged.")
+                }
+            }
+            if !transferRules.isEmpty {
+                Section {
+                    ForEach(transferRules) { rule in
+                        row(rule, label: "Transfers to \(rule.pattern) go to \(rule.category.displayName)")
+                    }
+                    .onDelete { delete(at: $0, from: transferRules) }
+                } header: {
+                    Text("Transfers")
+                } footer: {
+                    Text("Made with \u{201C}Always\u{201D} on a transfer. They match the person\u{2019}s exact name and only apply to transfers.")
                 }
             }
         }
@@ -71,23 +66,50 @@ struct MerchantRulesView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
     }
 
-    private func delete(at offsets: IndexSet) {
+    private func row(_ rule: MerchantRule, label: String) -> some View {
+        Button {
+            editing = rule
+        } label: {
+            HStack(spacing: Theme.Spacing.m) {
+                CategoryIcon(category: rule.category, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rule.pattern)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Text(rule.category.displayName)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityHint("Edits the rule")
+    }
+
+    private func delete(at offsets: IndexSet, from list: [MerchantRule]) {
         deleteCount += 1
         withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion)) {
-            offsets.map { rules[$0] }.forEach(context.delete)
+            offsets.map { list[$0] }.forEach(context.delete)
             ExpenseEditor.save(context)
         }
     }
 }
 
 enum MerchantRuleManager {
-    /// Creates or updates a rule. Patterns are unique, so saving a pattern that
-    /// another rule already uses replaces that other rule.
+    /// Creates or updates a rule. Patterns are unique within merchant rules and
+    /// within transfer rules, so saving a pattern that another rule of the same
+    /// kind already uses replaces that rule. A new rule is a merchant rule; an
+    /// edited one keeps its kind.
     @discardableResult
     static func save(pattern: String, category: Category, editing: MerchantRule?, in context: ModelContext) -> MerchantRule? {
         let normalized = MerchantRule.normalize(pattern)
         guard !normalized.isEmpty else { return nil }
-        let all = (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []
+        let forTransfers = editing?.forTransfers ?? false
+        let all = ((try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []).filter { $0.forTransfers == forTransfers }
         let rule: MerchantRule
         if let editing {
             editing.pattern = normalized
