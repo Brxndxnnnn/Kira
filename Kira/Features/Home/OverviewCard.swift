@@ -17,6 +17,8 @@ struct OverviewCard: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var animatedTotal: Double = 0
+    /// The selected day's disc slides from day to day rather than jumping.
+    @Namespace private var selection
 
     private var calendar: Calendar { .current }
     private var today: Date { calendar.startOfDay(for: now) }
@@ -342,10 +344,14 @@ struct OverviewCard: View {
                     .transition(.opacity)
             }
             HStack(spacing: 0) {
-                ForEach(SpendCalendar.weekdaySymbols(calendar: calendar), id: \.self) { symbol in
+                ForEach(Array(SpendCalendar.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { column, symbol in
+                    // The selected day's weekday too, so the column reads as chosen.
+                    let isSelectedColumn = scope == .day && rows[selectedRow][column].map {
+                        calendar.isDate($0, inSameDayAs: selectedDate)
+                    } == true
                     Text(symbol)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.caption2.weight(isSelectedColumn ? .bold : .semibold))
+                        .foregroundStyle(isSelectedColumn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -387,8 +393,10 @@ struct OverviewCard: View {
 
     // MARK: - Day
 
-    /// A day's ring with its date inside. Today has a white outline; the
-    /// selected day, in Day mode, a filled circle.
+    /// A day's ring with its date inside. Today has a thin outline; the
+    /// selected day (in Day view) a solid accent disc inside its ring with the
+    /// date in bold, as calendars do, so the choice is clear at a glance and
+    /// the ring's categories still show around it.
     private func dayCell(_ day: Date, size: CGFloat, lineWidth: CGFloat) -> some View {
         let summary = data.summary(for: day)
         let isFuture = day > today
@@ -404,7 +412,11 @@ struct OverviewCard: View {
         } label: {
             ZStack {
                 if isSelected {
-                    Circle().fill(Color.kiraFill)
+                    Circle()
+                        .fill(Color.accentColor)
+                        // Inside the ring, which stays visible around it.
+                        .padding(4 + lineWidth + 2)
+                        .matchedGeometryEffect(id: "selected", in: selection)
                 }
                 if let summary, summary.hasSpending {
                     SpendRing(segments: summary.segments, fill: summary.fillFraction,
@@ -414,7 +426,10 @@ struct OverviewCard: View {
                 Text("\(calendar.component(.day, from: day))")
                     .font(.caption.weight(isToday || isSelected ? .bold : .medium))
                     .monospacedDigit()
-                    .foregroundStyle(summary?.status?.color ?? (isFuture ? .secondary : .primary))
+                    // On the disc, the background colour: white on light mode's dark
+                    // teal, black on dark mode's light teal.
+                    .foregroundStyle(isSelected ? Color(.systemBackground)
+                                     : summary?.status?.color ?? (isFuture ? .secondary : .primary))
                 if isToday {
                     Circle().strokeBorder(Color.primary, lineWidth: 1)
                 }

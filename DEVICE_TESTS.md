@@ -27,6 +27,7 @@ Verified in the Simulator already: build, unit tests, and a visual check of Home
 - [ ] The comparison pill reads sensibly against your real data, and doesn't appear when there's nothing to compare.
 - [ ] The Today row shows today's spending; tapping it, or any day's ring, shows that day, and the whole of Home follows (Spending card, payments list).
 - [ ] "‹ December", or tapping the same ring again, goes back to the month.
+- [ ] The selected day is obvious at a glance: a teal disc inside its ring and its weekday in teal; the disc slides when you change days; the date on it is readable in light and dark mode.
 - [ ] ‹ stops at the month (or day) of your oldest entry, › at today; with neither possible there are no arrows.
 - [ ] The label opens the month: this week stays put and the other weeks fade in around it, and the cards below slide down with it rather than jumping. A day tapped there opens that day.
 - [ ] Choosing a day, stepping with ‹ ›, and "‹ December" all animate smoothly, Home's sections included; with Reduce Motion on, nothing slides.
