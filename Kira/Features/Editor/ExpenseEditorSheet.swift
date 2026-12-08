@@ -18,13 +18,28 @@ struct ExpenseEditorSheet: View {
     /// What the amount field holds; kept in step with `model.entry`, which decides what's allowed.
     @State private var amountText: String
 
+    @Environment(\.openURL) private var openURL
+
+    /// "2 of 5" while working through transfers waiting for their amount.
+    private let position: String?
+    /// Whether another transfer waits after this one, so saving moves on to it.
+    private let hasNext: Bool
+    /// Called after a successful save, before the sheet closes.
+    private let onSaved: (() -> Void)?
+
     private enum Field { case amount, merchant, note }
 
-    init(editing: Expense? = nil) {
+    init(editing: Expense? = nil, position: String? = nil, hasNext: Bool = false, onSaved: (() -> Void)? = nil) {
         let model = ExpenseEditorViewModel(editing: editing)
         _model = State(initialValue: model)
         _amountText = State(initialValue: model.entry.text)
+        self.position = position
+        self.hasNext = hasNext
+        self.onSaved = onSaved
     }
+
+    /// The transfer being completed, when it only lacks its amount.
+    private var awaiting: Expense? { model.editing.flatMap { $0.isAwaitingAmount ? $0 : nil } }
 
     var body: some View {
         @Bindable var model = model
@@ -33,6 +48,7 @@ struct ExpenseEditorSheet: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: Theme.Spacing.l) {
+                        if let awaiting { awaitingHeader(awaiting) }
                         amountDisplay
                         categoryStrip
                         detailsCard
@@ -45,7 +61,7 @@ struct ExpenseEditorSheet: View {
 
                 // Rides on top of the keyboard, so an amount can be typed and saved
                 // without closing it.
-                Button(model.isEditing ? "Save Changes" : "Add Expense", action: save)
+                Button(saveTitle, action: save)
                     .buttonStyle(KiraProminentButtonStyle())
                     .disabled(!model.canSave)
                     .padding(.horizontal, Theme.Spacing.l)
@@ -55,7 +71,7 @@ struct ExpenseEditorSheet: View {
             }
             .background(Color.kiraBackground)
             .kiraAnimation(value: focusedField)
-            .navigationTitle(model.isEditing ? "Edit Expense" : "New Expense")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -70,8 +86,9 @@ struct ExpenseEditorSheet: View {
         }
         .presentationDragIndicator(.visible)
         .onAppear {
-            // A new expense starts with its amount; an edit waits for a tap.
-            if !model.isEditing { focusedField = .amount }
+            // A new expense starts with its amount, and so does a transfer that only
+            // lacks one; any other edit waits for a tap.
+            if !model.isEditing || awaiting != nil { focusedField = .amount }
         }
         .onChange(of: amountText) { _, typed in
             if model.entry.replace(with: typed) {
@@ -84,6 +101,49 @@ struct ExpenseEditorSheet: View {
         }
         .sensoryFeedback(.error, trigger: rejectedKeyCount)
         .sensoryFeedback(.success, trigger: savedCount)
+    }
+
+    private var title: String {
+        if let position { return "Payment \(position)" }
+        if awaiting != nil { return "Add Amount" }
+        return model.isEditing ? "Edit Expense" : "New Expense"
+    }
+
+    private var saveTitle: String {
+        if hasNext { return "Save and Next" }
+        return model.isEditing ? "Save Changes" : "Add Expense"
+    }
+
+    /// When and with what the payment was made, so it can be found in the app's history.
+    private func awaitingHeader(_ expense: Expense) -> some View {
+        VStack(spacing: Theme.Spacing.s) {
+            Text(expense.awaitingAmountPrompt)
+                .font(.subheadline.weight(.semibold))
+            Text("Find the amount in \(expense.source.label)'s History.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            if expense.source == .payLah {
+                Button("Open PayLah!", systemImage: "arrow.up.forward.app.fill") { openPayLah() }
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, Theme.Spacing.m)
+                    .padding(.vertical, 7)
+                    .background(.tint.opacity(0.14), in: .capsule)
+                    .buttonStyle(PressableStyle())
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, Theme.Spacing.l)
+    }
+
+    /// Tries PayLah!'s own links, then its App Store page, which offers Open when it's installed.
+    private func openPayLah(_ candidates: [URL] = PayLahLink.candidates) {
+        guard let url = candidates.first else {
+            openURL(PayLahLink.appStore)
+            return
+        }
+        openURL(url) { accepted in
+            if !accepted { openPayLah(Array(candidates.dropFirst())) }
+        }
     }
 
     private var amountDisplay: some View {
@@ -199,6 +259,7 @@ struct ExpenseEditorSheet: View {
     private func save() {
         guard model.save(in: context) != nil else { return }
         savedCount += 1
+        onSaved?()
         dismiss()
     }
 }

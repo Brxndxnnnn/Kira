@@ -15,6 +15,10 @@ struct ReviewView: View {
     private var unsortedTransfers: [Expense]
 
     @State private var fixing: Expense?
+    /// Transfers missing their amount are completed one after another: how many
+    /// have been saved in this run, and whether the last sheet ended with a save.
+    @State private var amountsDone = 0
+    @State private var savedAmount = false
     @State private var confirming: Set<PersistentIdentifier> = []
     @State private var confirmCount = 0
     @State private var deleteCount = 0
@@ -76,13 +80,38 @@ struct ReviewView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .sheet(item: $fixing) { expense in
+            .sheet(item: $fixing, onDismiss: openNextAmount) { expense in
                 // Saving in the editor confirms the expense, which removes it from this list.
-                ExpenseEditorSheet(editing: expense)
+                if expense.isAwaitingAmount {
+                    let remaining = awaitingAmount.count
+                    ExpenseEditorSheet(
+                        editing: expense,
+                        position: remaining + amountsDone > 1 ? "\(amountsDone + 1) of \(remaining + amountsDone)" : nil,
+                        hasNext: remaining > 1,
+                        onSaved: { savedAmount = true }
+                    )
+                } else {
+                    ExpenseEditorSheet(editing: expense)
+                }
             }
         }
         .sensoryFeedback(.success, trigger: confirmCount)
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
+    }
+
+    private var awaitingAmount: [Expense] { pending.filter(\.isAwaitingAmount) }
+
+    /// After an amount is saved, the next transfer missing one opens straight away.
+    /// Cancelling ends the run.
+    private func openNextAmount() {
+        guard savedAmount else { amountsDone = 0; return }
+        savedAmount = false
+        amountsDone += 1
+        if let next = awaitingAmount.first {
+            fixing = next
+        } else {
+            amountsDone = 0
+        }
     }
 
     private func confirm(_ expense: Expense) {
