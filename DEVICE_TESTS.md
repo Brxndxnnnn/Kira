@@ -31,7 +31,7 @@ Verified in the Simulator already: build, unit tests, and a visual check of Home
 - [ ] The label opens the month: this week stays put and the other weeks fade in around it, and the cards below slide down with it rather than jumping. A day tapped there opens that day.
 - [ ] Choosing a day, stepping with ‹ ›, and "‹ December" all animate smoothly, Home's sections included; with Reduce Motion on, nothing slides.
 - [ ] Look at a past day, leave Kira for more than 5 minutes, come back: Home is on this month.
-- [ ] Spending switches between Category and Card, and its bars add up with Other.
+- [ ] Spending switches between Category and Paid With: the switch slides cleanly (no lag or wobble, also when scrolled to the bottom of Home), the rows change in place, and the bars add up with Other.
 - [ ] The "needs review" banner (only shown when something needs review) opens Transactions filtered to those entries.
 
 ### Transactions

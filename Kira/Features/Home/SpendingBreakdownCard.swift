@@ -8,7 +8,8 @@ struct SpendingBreakdownCard: View {
 
     enum Grouping: String, CaseIterable, Identifiable {
         case category = "Category"
-        case card = "Card"
+        /// Cards, bank accounts, PayLah! and cash: whatever paid.
+        case card = "Paid With"
         var id: Self { self }
     }
 
@@ -21,7 +22,14 @@ struct SpendingBreakdownCard: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
-            SectionHeader(title: "Spending") {
+            // Centred, not on the text baseline like other section headers: the
+            // segmented control redraws as it animates, and lining it up by a
+            // baseline read from it can make it wobble.
+            HStack {
+                Text("Spending")
+                    .font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
                 if !summary.cards.isEmpty {
                     Picker("Group by", selection: $grouping) {
                         ForEach(Grouping.allCases) { Text($0.rawValue).tag($0) }
@@ -32,12 +40,17 @@ struct SpendingBreakdownCard: View {
             }
             KiraCard {
                 VStack(spacing: Theme.Spacing.l) {
-                    ForEach(rows) { row in
+                    // By position, so switching changes each row in place (its bar
+                    // slides to the new length) instead of fading every row out
+                    // while the new ones fade in, which briefly doubled the card.
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         BreakdownRow(row: row, fraction: appeared ? row.fraction : 0)
                             .transition(.opacity)
                     }
                 }
-                .animation(Theme.Motion.resolve(Theme.Motion.snappy, reduceMotion: reduceMotion), value: grouping)
+                // Only the rows animate with the app's spring; the control
+                // animates itself.
+                .animation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion), value: grouping)
             }
         }
         .sensoryFeedback(.selection, trigger: grouping)
@@ -106,6 +119,7 @@ private struct BreakdownRow: View {
                     Text(row.name)
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
+                        .contentTransition(.opacity)
                     Spacer(minLength: Theme.Spacing.s)
                     Text(Money.format(row.total))
                         .font(.amount(.subheadline))

@@ -206,7 +206,7 @@ Home is one card for a period, then what needs you, then the period's spending:
    - The label opens the whole month, a ring on every day, without changing what's shown: the selected week stays in place and the other weeks join it. `‹ ›` step by day or month, whichever the label shows; `‹` stops at the oldest entry and `›` at today, and with nowhere to go either way there are no arrows.
    - After more than 5 minutes away, Home opens on this month again.
 2. **Anything that needs you**, whatever period is showing: the set-up prompt before the first automatic capture, the capture warning (none for 3 or more days, from `InsightBanners.automation`), and Things to check.
-3. **Spending** (`SpendingBreakdownCard`): the period's categories or cards as ranked bars, top 4 and Other.
+3. **Spending** (`SpendingBreakdownCard`): the period's categories, or what paid (Paid With: cards, bank accounts, PayLah!, cash), as ranked bars, top 4 and Other. Switching changes the rows in place, so the card only grows or shrinks by the difference.
 4. **Payments**: the day's payments, or the month's latest.
 
 Everything below the card follows the period it shows, so no two numbers on the screen describe different stretches of time. `HomePeriodView` reads the selected month and the one before, the week in the strip and the 30 days before today; `PeriodData` works out what each view shows, and `HomePeriod` the date arithmetic (both unit-tested).
