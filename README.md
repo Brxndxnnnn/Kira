@@ -141,7 +141,7 @@ Before iOS 27 shortcuts can't hold triggers, so the guide builds the Apple Pay a
 
 The in-app setup guide (`Features/Setup`) walks through this one instruction per page, with real screenshots of each Shortcuts screen: on iOS 27 five pages (add Kira Auto Track, open it, turn on both switches, notifications, Verify), before that the hand-built Apple Pay automation. Where a step has several pictures, the next one peeks in at the edge, the strip nudges once, and Next stays locked until every picture has been seen (not under VoiceOver, which reads their captions). Its content lives in `SetupStep`; the guide remembers the current step so the user can go back and forth to Shortcuts. The last step, Verify, records when it was first reached and waits for an automatic capture (an Apple Pay tap or a payment notification) created after that moment, then celebrates it.
 
-**Capture status** ("Last captured 2h ago" / "Not set up yet") is derived from the newest automatically captured expense, anything not added by hand or through Siri (`CaptureStatus`). Kira has no way to see whether the automation exists in Shortcuts, so a received payment is the only evidence.
+**Capture status** ("Last captured 2h ago" / "Not set up yet") is derived from the newest automatically captured expense, anything not added by hand or through Siri (`CaptureStatus`), and shown in Settings. Home shows only the set-up prompt before the first capture and a warning when captures stop. Kira has no way to see whether the automation exists in Shortcuts, so a received payment is the only evidence.
 
 ### What is and is not known about the trigger
 
@@ -203,9 +203,9 @@ Home is one card for a period, then what needs you, then the period's spending:
 
 1. **Overview card** (`OverviewCard`). Month is the usual view: `‹ DECEMBER ▾ ›`, the total with "Spent this month" under it, and a comparison pill, shown only when there is something to compare (this month against the same point last month; a past month against the whole month before). Spending more is never coloured; only less is, in green. Foreign-currency spending, which has no rate to convert, is listed under the total. Below that, the week's spend rings and a **Today** row with today's total, which opens today.
    - Tapping a day's ring (or the Today row) shows that day: "Spent today", how it compares with your usual day ("3.7× your usual day"), the top category, and "‹ December" to go back. Tapping the same ring again also goes back.
-   - The label opens the month grid, a ring on every day. `‹ ›` step by day or month; `‹` stops at the oldest entry and `›` at today, and with nowhere to go either way there are no arrows.
+   - The label opens the whole month, a ring on every day, without changing what's shown: the selected week stays in place and the other weeks join it. `‹ ›` step by day or month, whichever the label shows; `‹` stops at the oldest entry and `›` at today, and with nowhere to go either way there are no arrows.
    - After more than 5 minutes away, Home opens on this month again.
-2. **Things to check** and the **capture warning** (no automatic capture for 3 or more days, from `InsightBanners.automation`), whatever period is showing.
+2. **Anything that needs you**, whatever period is showing: the set-up prompt before the first automatic capture, the capture warning (none for 3 or more days, from `InsightBanners.automation`), and Things to check.
 3. **Spending** (`SpendingBreakdownCard`): the period's categories or cards as ranked bars, top 4 and Other.
 4. **Payments**: the day's payments, or the month's latest.
 
@@ -218,7 +218,7 @@ Everything below the card follows the period it shows, so no two numbers on the 
 | Status | `SpendStatus` | Under 70% is green, as good news; anything more is uncoloured, because spending more isn't a mistake. Always also said in words ("18% over your usual day", or "2.7× your usual day" past double). |
 | Ring | `SpendRing` | `Canvas` drawing. Arc length = spend ÷ denominator; categories largest first from 12 o'clock with small gaps; at most 4 segments (top 3 + Other, anything under 8° folded in), fractions exact and summing to 1. Over 100% the ring completes and a thin grey outer arc shows the overflow, up to one more turn (not white, which marks today). No denominator: 40% grey. |
 
-Weeks start on the iPhone's first weekday. Reduce Motion turns the grid's expand into a cross-fade.
+Weeks start on the iPhone's first weekday. Every change the card makes (opening the month, choosing a day, stepping, going back) runs in one spring animation, so the card and everything below it move together; with Reduce Motion, nothing moves.
 
 **Categorising for the calendar.** Choosing a category by hand marks it as the user's (`categoryIsManual`) and then offers to update past payments to the same merchant that weren't sorted by hand, saying how many. For a transfer it offers "Always put payments to TAN WEI MING in Food & Drink": a transfer rule (`MerchantRule.forTransfers`) matched only on that exact name, which new transfers from then on follow. Without it transfers still ask, as before. `MerchantCleaner` also strips Singapore payment prefixes and references ("NETSQR 8821 KOPITIAM" → "Kopitiam", "PAYNOW-OUT TAN WEI MING REF 88213" → "Tan Wei Ming").
 

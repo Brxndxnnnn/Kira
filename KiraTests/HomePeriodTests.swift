@@ -59,6 +59,16 @@ struct HomePeriodTests {
         #expect(week.last == day(12, 12))
     }
 
+    @Test func theCalendarSplitsIntoFullWeeks() {
+        // December 2026 starts on a Tuesday: two blanks, then 31 days.
+        let cells: [Date?] = [nil, nil] + (1...31).map { day(12, $0) }
+        let rows = OverviewCard.rows(cells)
+        #expect(rows.count == 5)
+        #expect(rows.allSatisfy { $0.count == 7 })
+        #expect(rows[0][2] == day(12, 1))
+        #expect(rows[4].compactMap { $0 } == [day(12, 27), day(12, 28), day(12, 29), day(12, 30), day(12, 31)])
+    }
+
     @Test func aPastMonthIsComparedWhole() {
         #expect(HomePeriod.change(total: 1120, previous: 1000) == .up(percent: 12))
         #expect(HomePeriod.change(total: 900, previous: 1000) == .down(percent: 10))

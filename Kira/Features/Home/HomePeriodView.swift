@@ -51,11 +51,8 @@ struct HomePeriodView<Attention: View>: View {
         let data = PeriodData(expenses: allExpenses, selectedDate: selectedDate, now: now, calendar: calendar)
 
         VStack(spacing: Theme.Spacing.xl) {
-            VStack(spacing: Theme.Spacing.l) {
-                OverviewCard(scope: $scope, selectedDate: $selectedDate, isExpanded: $isExpanded,
+            OverviewCard(scope: $scope, selectedDate: $selectedDate, isExpanded: $isExpanded,
                              data: data, earliest: earliest, now: now)
-                HomeCaptureStatus()
-            }
 
             attention
 
@@ -70,11 +67,11 @@ struct HomePeriodView<Attention: View>: View {
                 let summary = scope == .day ? data.day : data.month
                 if !summary.categories.isEmpty {
                     SpendingBreakdownCard(summary: summary)
+                        .transition(.opacity)
                 }
                 paymentsSection(data)
             }
         }
-        .kiraAnimation(value: scope)
     }
 
     /// Both queries together, each entry once.
@@ -109,6 +106,7 @@ struct HomePeriodView<Attention: View>: View {
                             }
                             .buttonStyle(PressableStyle())
                             .matchedTransitionSource(id: expense.persistentModelID, in: zoom)
+                            .transition(.opacity)
 
                             if expense.persistentModelID != list.last?.persistentModelID {
                                 Divider().padding(.leading, 68)

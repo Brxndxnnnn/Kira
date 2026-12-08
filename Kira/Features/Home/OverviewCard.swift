@@ -4,7 +4,7 @@ import SwiftUI
 /// compared with, and the week's spend rings. The month is the usual view,
 /// with today's spending in a row of its own; tapping that row or any day's
 /// ring shows the day, and "‹ December" (or tapping the day again) goes back.
-/// Tapping the label opens the month grid.
+/// Tapping the label opens the whole month.
 
 struct OverviewCard: View {
     @Binding var scope: HomeScope
@@ -41,37 +41,32 @@ struct OverviewCard: View {
                     Text(amountCaption)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
-                        .contentTransition(.opacity)
+                        .contentTransition(.numericText())
                     if let comparison {
                         pill(comparison)
                             .padding(.top, Theme.Spacing.xs)
+                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
                     }
                     ForEach(detailLines, id: \.self) { line in
                         Text(line)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
+                            .transition(.opacity)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
 
-                if isExpanded {
-                    monthGrid
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
-                } else {
-                    weekStrip
-                        .transition(.opacity)
-                }
+                calendarView
 
                 if scope == .month {
                     todayRow
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                 }
             }
         }
-        .animation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion), value: isExpanded)
         .sensoryFeedback(.selection, trigger: scope)
-        .animation(Theme.Motion.resolve(Theme.Motion.snappy, reduceMotion: reduceMotion), value: scope)
         .sensoryFeedback(.selection, trigger: selectedDate)
         .onChange(of: total, initial: true) { _, value in
             withAnimation(Theme.Motion.resolve(Theme.Motion.countUp, reduceMotion: reduceMotion)) {
@@ -99,11 +94,12 @@ struct OverviewCard: View {
         .accessibilityLabel("Back to \(month)")
     }
 
-    /// ‹ TODAY ▾ › or ‹ DECEMBER ▾ ›. With the grid open it always steps months.
+    /// ‹ TODAY ▾ › or ‹ DECEMBER ▾ ›: always what the big number shows, so
+    /// opening the grid changes neither the label nor what the arrows step by.
     /// ‹ stops at the oldest entry, › at today; with nowhere to go either way,
     /// there are no arrows at all.
     private var header: some View {
-        let stepScope: HomeScope = isExpanded ? .month : scope
+        let stepScope = scope
         let unit = stepScope == .day ? "day" : "month"
         let canGoBack = HomePeriod.canStepBack(selectedDate, scope: stepScope, earliest: earliest)
         let canGoForward = HomePeriod.canStepForward(selectedDate, scope: stepScope, today: today)
@@ -111,18 +107,21 @@ struct OverviewCard: View {
         return HStack {
             if showsArrows {
                 stepButton("Previous \(unit)", systemImage: "chevron.left") {
-                    selectedDate = HomePeriod.step(selectedDate, by: -1, scope: stepScope, today: today)
+                    animate { selectedDate = HomePeriod.step(selectedDate, by: -1, scope: stepScope, today: today) }
                 }
                 .disabled(!canGoBack)
             }
             Spacer()
             Button {
-                isExpanded.toggle()
+                animate { isExpanded.toggle() }
             } label: {
                 HStack(spacing: 4) {
-                    Text(HomePeriod.label(selectedDate, scope: isExpanded ? .month : scope, today: today))
+                    Text(HomePeriod.label(selectedDate, scope: scope, today: today))
                         .contentTransition(.numericText())
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold))
+                    // One chevron that turns, rather than two that swap.
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.bold))
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
                 }
                 .font(.subheadline.weight(.bold))
                 .tracking(0.6)
@@ -131,11 +130,11 @@ struct OverviewCard: View {
                 .background(Color.kiraFill, in: .capsule)
             }
             .buttonStyle(PressableStyle())
-            .accessibilityHint(isExpanded ? "Hides the month" : "Shows the month")
+            .accessibilityHint(isExpanded ? "Hides the calendar" : "Shows the calendar")
             Spacer()
             if showsArrows {
                 stepButton("Next \(unit)", systemImage: "chevron.right") {
-                    selectedDate = HomePeriod.step(selectedDate, by: 1, scope: stepScope, today: today)
+                    animate { selectedDate = HomePeriod.step(selectedDate, by: 1, scope: stepScope, today: today) }
                 }
                 .disabled(!canGoForward)
             }
@@ -145,13 +144,21 @@ struct OverviewCard: View {
     }
 
     private func showMonth() {
-        scope = .month
+        animate { scope = .month }
     }
 
     private func showDay(_ day: Date) {
-        selectedDate = day
-        scope = .day
-        isExpanded = false
+        animate {
+            selectedDate = day
+            scope = .day
+            isExpanded = false
+        }
+    }
+
+    /// Every change the card makes goes through one spring, so the card, and
+    /// everything on Home below it, move together. Reduce Motion: no movement.
+    private func animate(_ change: () -> Void) {
+        withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion), change)
     }
 
     private func stepButton(_ label: String, systemImage: String, action: @escaping () -> Void) -> some View {
@@ -307,49 +314,65 @@ struct OverviewCard: View {
         }
     }
 
-    // MARK: - Week
+    // MARK: - Calendar
 
-    private var weekStrip: some View {
-        HStack(spacing: 0) {
-            ForEach(HomePeriod.week(containing: selectedDate), id: \.self) { day in
-                VStack(spacing: 6) {
-                    Text(day.formatted(.dateTime.weekday(.narrow)))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    dayCell(day, size: 40, lineWidth: 3.5, dimsOtherMonths: false)
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    // MARK: - Month grid
-
-    private var monthGrid: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
+    /// One calendar for both states. Closed, it shows the selected day's week;
+    /// open, the other weeks join it above and below, so the week you were
+    /// looking at stays where it is instead of being swapped for a grid.
+    private var calendarView: some View {
         let month = HomePeriod.monthStart(selectedDate)
-        return VStack(spacing: Theme.Spacing.m) {
-            LazyVGrid(columns: columns, spacing: 0) {
+        let rows = Self.rows(SpendCalendar.grid(for: month, calendar: calendar))
+        let selectedRow = rows.firstIndex { $0.contains { $0.map { calendar.isDate($0, inSameDayAs: selectedDate) } ?? false } } ?? 0
+        return VStack(spacing: 0) {
+            if isExpanded, scope == .day {
+                // The label says the day; the calendar says which month it's showing.
+                Text(month.formatted(.dateTime.month(.wide).year()))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, Theme.Spacing.s)
+                    .transition(.opacity)
+            }
+            HStack(spacing: 0) {
                 ForEach(SpendCalendar.weekdaySymbols(calendar: calendar), id: \.self) { symbol in
                     Text(symbol)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .frame(height: 20)
-                }
-                ForEach(Array(SpendCalendar.grid(for: month, calendar: calendar).enumerated()), id: \.offset) { _, day in
-                    if let day {
-                        dayCell(day, size: 40, lineWidth: 3, dimsOtherMonths: true)
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                    } else {
-                        Color.clear.frame(height: 46)
-                    }
+                        .frame(maxWidth: .infinity)
                 }
             }
-            if let explanation = data.denominator.explanation() {
+            .frame(height: 20)
+            ForEach(rows.indices, id: \.self) { index in
+                if isExpanded || index == selectedRow {
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { column in
+                            Group {
+                                if let day = rows[index][column] {
+                                    dayCell(day, size: 40, lineWidth: 3.5)
+                                } else {
+                                    Color.clear
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                        }
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: index < selectedRow ? .bottom : .top)))
+                }
+            }
+            if isExpanded, let explanation = data.denominator.explanation() {
                 Text("Rings fill \(explanation)")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
+                    .padding(.top, Theme.Spacing.s)
+                    .transition(.opacity)
             }
+        }
+    }
+
+    /// The month's cells in weeks of seven, the last padded with blanks.
+    static func rows(_ cells: [Date?]) -> [[Date?]] {
+        stride(from: 0, to: cells.count, by: 7).map { start in
+            let week = Array(cells[start..<min(start + 7, cells.count)])
+            return week + Array(repeating: nil, count: 7 - week.count)
         }
     }
 
@@ -357,7 +380,7 @@ struct OverviewCard: View {
 
     /// A day's ring with its date inside. Today has a white outline; the
     /// selected day, in Day mode, a filled circle.
-    private func dayCell(_ day: Date, size: CGFloat, lineWidth: CGFloat, dimsOtherMonths: Bool) -> some View {
+    private func dayCell(_ day: Date, size: CGFloat, lineWidth: CGFloat) -> some View {
         let summary = data.summary(for: day)
         let isFuture = day > today
         let isToday = calendar.isDate(day, inSameDayAs: today)

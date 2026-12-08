@@ -34,6 +34,7 @@ struct SpendingBreakdownCard: View {
                 VStack(spacing: Theme.Spacing.l) {
                     ForEach(rows) { row in
                         BreakdownRow(row: row, fraction: appeared ? row.fraction : 0)
+                            .transition(.opacity)
                     }
                 }
                 .animation(Theme.Motion.resolve(Theme.Motion.snappy, reduceMotion: reduceMotion), value: grouping)

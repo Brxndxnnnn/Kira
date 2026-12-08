@@ -120,6 +120,16 @@ struct HomeView: View {
     /// Anything waiting on the user, whatever day or month is showing.
     @ViewBuilder
     private var attention: some View {
+        // Nothing captured automatically yet. Once capture works, Settings
+        // shows when it last ran, and a warning comes back here if it stops.
+        if latestCapture.isEmpty {
+            AttentionCard(symbol: "wave.3.right.circle.fill", title: "Set up Apple Pay capture",
+                          detail: "Not set up yet. Two minutes, once.") {
+                router.isShowingSetup = true
+            }
+            .accessibilityHint("Opens the setup guide")
+        }
+
         if let staleCapture {
             AttentionCard(symbol: staleCapture.symbol, title: staleCapture.title,
                           detail: staleCapture.message, tint: .orange) {
