@@ -9,7 +9,7 @@ import SwiftData
 nonisolated struct CaptureJournal: Sendable {
     let fileURL: URL
 
-    private static let log = Logger(subsystem: "app.kira.Kira", category: "capture")
+    private static let log = Logger(subsystem: "sg.kiraapp.Kira", category: "capture")
 
     static var shared: CaptureJournal {
         CaptureJournal(fileURL: KiraStore.storeURL().deletingLastPathComponent().appending(path: "pending-captures.jsonl"))

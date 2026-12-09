@@ -10,7 +10,7 @@ import OSLog
 struct ReceiptScanner {
     var extractor: any ReceiptExtractor = ReceiptExtractors.best()
 
-    private static let log = Logger(subsystem: "app.kira.Kira", category: "receipt")
+    private static let log = Logger(subsystem: "sg.kiraapp.Kira", category: "receipt")
 
     enum ReadOutcome {
         /// The receipt was read; nothing is saved until the user confirms it.

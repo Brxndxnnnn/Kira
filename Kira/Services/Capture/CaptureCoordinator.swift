@@ -7,7 +7,7 @@ import SwiftData
 /// back the dialog text. It never throws:
 /// if the store is unavailable the capture goes to the journal instead.
 enum CaptureCoordinator {
-    private nonisolated static let log = Logger(subsystem: "app.kira.Kira", category: "capture")
+    private nonisolated static let log = Logger(subsystem: "sg.kiraapp.Kira", category: "capture")
 
     static let deferredDialog = "Saved. Kira will finish logging this payment when you next open it."
     static let ignoredDialog = "Not a payment, so Kira left it alone."

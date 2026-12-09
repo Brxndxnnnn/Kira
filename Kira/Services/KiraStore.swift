@@ -7,7 +7,7 @@ import SwiftData
 enum KiraStore {
     nonisolated static let appGroupID = KiraShared.appGroupID
 
-    private nonisolated static let log = Logger(subsystem: "app.kira.Kira", category: "store")
+    private nonisolated static let log = Logger(subsystem: "sg.kiraapp.Kira", category: "store")
 
     static var schema: Schema {
         Schema([Expense.self, Category.self, MerchantRule.self, Card.self, SplitShare.self])
