@@ -51,10 +51,12 @@ struct HomePeriodView<Attention: View>: View {
         let data = PeriodData(expenses: allExpenses, selectedDate: selectedDate, now: now, calendar: calendar)
 
         VStack(spacing: Theme.Spacing.xl) {
+            // Anything waiting on the user comes first, so it can't sit unseen
+            // under the calendar. With nothing waiting, it takes no space.
+            attention
+
             OverviewCard(scope: $scope, selectedDate: $selectedDate, isExpanded: $isExpanded,
                              data: data, earliest: earliest, now: now)
-
-            attention
 
             if scope == .month, data.isCurrentMonth, data.month.isEmpty {
                 EmptyStateView(
