@@ -70,7 +70,7 @@ Kira/
                   FlowLayout, Monogram, ScrollToTop
   Models/         SwiftData models: Expense, Category, MerchantRule, Card, SplitShare (+ SplitMath)
   Services/       KiraStore (container), Seeder (default categories), ExpenseEditor and SplitEditor
-                  (user-driven changes), SpendingSnapshotWriter (widget data), CSVExporter, DataEraser,
+                  (user-driven changes), SpendingSnapshotWriter (widget data), CSVExporter, Backup, DataEraser,
                   SampleData (debug only)
     Capture/      RawCapture + CapturePipeline, AmountParser, MerchantCleaner, Categorizer,
                   NotificationReader + NotificationCapture, CaptureCoordinator, CaptureJournal,
@@ -135,13 +135,14 @@ The bill then shows who owes what. Each friend's share can be marked **Paid in C
 
 Editing a split keeps who has paid, by position. Changing the bill's amount re-divides an even split; an uneven one shows that its shares no longer add up. Spending totals still count the whole bill, which is what left your account; money paid back is money received, which is never counted as spending.
 
-## Settings, export and erase
+## Settings, export, backup and erase
 
 - **Tapping the tab you are on** goes back to the list if inside an entry, otherwise scrolls to the top, as across iOS (`AppRouter.reselect`). The scroll goes through UIKit (`scrollsToTop(on:)`) so large titles and the search bar open out again, as tapping the status bar does. There is no floating scroll-to-top button, which isn't an iOS convention.
 - **Categories** can be added, renamed, recoloured, reordered and deleted. Names are unique (ignoring case), because Shortcuts and the Add Expense intent refer to a category by name. Deleting a category leaves its expenses Uncategorised and removes the merchant rules that pointed to it.
 - **Merchant rules** are written by Kira when a category is corrected by hand, and can be added or edited directly. A rule matches when the merchant name contains its text; the longest matching rule wins. Rules apply to new captures; past payments change only when the user accepts Kira's offer to update them (see [Calendar and spend rings](#calendar-and-spend-rings)). Transfer rules, made with "Always" on a transfer, are listed in their own section.
 - **Cards** are created by the pipeline; the user can give one a nickname and a colour, or delete it (its payments stay, without a card).
 - **CSV export** (`CSVExporter`) writes every expense, newest first, to a file in the app's temporary folder and hands it to the share sheet. The format is RFC 4180 with CRLF line endings and a UTF-8 byte-order mark (for Excel). Columns: Date, Time, Merchant, Amount, Currency, Category, Card, Source, Status, Note, Original Merchant. Dates are in the device's time zone; amounts are plain decimals with the currency's usual decimal places; an unread amount is left blank. Text that a spreadsheet would run as a formula (starting with `=`, `+`, `-` or `@`) gets a leading apostrophe. Each export deletes the previous file.
+- **Back Up Data and Restore from Backup** (`Backup.swift`). With no account, a backup file is how data moves to a new iPhone, survives deleting the app, or moves between builds signed by different teams. `BackupService.make` writes everything a CSV can't hold: categories (icons, colours, order), cards (nicknames, colours), merchant rules, split bills and which payment paid each share back. Records refer to each other by position in the file. Amounts are text and dates are Foundation's own seconds, so both come back exactly. The file, `Kira Backup YYYY-MM-DD.json`, goes to the share sheet like the CSV. Restore reads a file picked in Files and checks it in full (format version, every reference) before asking to replace what's on the iPhone, naming how many payments and which dates it holds; a bad file changes nothing. Preferences, the setup state and the Shortcuts automation aren't in it.
 - **Erase All Data** (`DataEraser`) deletes every expense, card, rule and category, reinstalls the default categories, resets preferences, empties the capture journal and export folder, clears Kira's notifications, and shows onboarding again. It cannot remove the automation in Shortcuts, and says so before erasing.
 
 ## Accessibility

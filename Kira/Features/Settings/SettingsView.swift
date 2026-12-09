@@ -1,8 +1,10 @@
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Settings: capture status and setup, the things Kira organises expenses by
-/// (categories, merchant rules, cards), and the user's data (export, erase).
+/// (categories, merchant rules, cards), and the user's data (export, back up,
+/// restore, erase).
 struct SettingsView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.modelContext) private var context
@@ -15,6 +17,11 @@ struct SettingsView: View {
     @State private var isConfirmingErase = false
     @State private var eraseFailed = false
     @State private var eraseCount = 0
+    @State private var isPickingBackup = false
+    /// A backup that has been read and checked, waiting for the user to confirm the restore.
+    @State private var pendingRestore: KiraBackup?
+    @State private var restoreError: String?
+    @State private var restoredCount: Int?
     @Query(filter: #Predicate<Expense> { $0.statusRaw == "needsReview" }) private var needingReview: [Expense]
     @State private var notificationsEnabled = AppSettings.confirmationNotificationsEnabled
     @State private var liveActivityEnabled = AppSettings.liveActivityEnabled
@@ -141,6 +148,23 @@ struct SettingsView: View {
                 }
                 .disabled(expenses.isEmpty)
 
+                Button {
+                    do {
+                        export = try BackupService.write(from: context)
+                    } catch {
+                        exportFailed = true
+                    }
+                } label: {
+                    Label("Back Up Data", systemImage: "externaldrive.badge.checkmark")
+                }
+                .disabled(expenses.isEmpty)
+
+                Button {
+                    isPickingBackup = true
+                } label: {
+                    Label("Restore from Backup", systemImage: "arrow.counterclockwise")
+                }
+
                 Button(role: .destructive) {
                     isConfirmingErase = true
                 } label: {
@@ -151,8 +175,8 @@ struct SettingsView: View {
                 Text("Your Data")
             } footer: {
                 Text(expenses.isEmpty
-                    ? "There is nothing to export yet."
-                    : "The export contains every expense: date, merchant, amount, currency, category, card, source, note and whether it was spent or received.")
+                    ? "There is nothing to export or back up yet. Restore from Backup brings back data from another iPhone or an earlier install."
+                    : "Export as CSV makes a spreadsheet of every expense. Back Up Data saves everything, including categories, cards, rules and split bills, in a file Restore from Backup can bring back on a new iPhone.")
             }
 
             Section {
@@ -187,6 +211,35 @@ struct SettingsView: View {
             }
             #endif
         }
+        .fileImporter(isPresented: $isPickingBackup, allowedContentTypes: [.json]) { result in
+            do {
+                pendingRestore = try BackupService.read(fileAt: result.get())
+            } catch let error as KiraBackup.ReadError {
+                restoreError = error.errorDescription
+            } catch {
+                restoreError = "Kira couldn't open that file. Try saving it to On My iPhone in Files first."
+            }
+        }
+        .confirmationDialog(
+            "Restore this backup?",
+            isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingRestore
+        ) { backup in
+            Button("Replace with Backup", role: .destructive) { restore(backup) }
+        } message: { backup in
+            Text(Self.restoreMessage(backup, replacing: expenses.count))
+        }
+        .alert("Backup restored", isPresented: Binding(get: { restoredCount != nil }, set: { if !$0 { restoredCount = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("\(restoredCount == 1 ? "1 payment is" : "\(restoredCount ?? 0) payments are") back, with their categories, cards, rules and split bills.")
+        }
+        .alert("Couldn't restore", isPresented: Binding(get: { restoreError != nil }, set: { if !$0 { restoreError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(restoreError ?? "")
+        }
         .alert("Couldn't create the export", isPresented: $exportFailed) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -217,6 +270,34 @@ enum AppVersion {
 }
 
 extension SettingsView {
+    /// Says what the backup holds and what it replaces, before anything changes.
+    static func restoreMessage(_ backup: KiraBackup, replacing existing: Int) -> String {
+        let count = backup.paymentCount == 1 ? "1 payment" : "\(backup.paymentCount) payments"
+        var held = "The backup has \(count)"
+        if let range = backup.dateRange {
+            let style = Date.FormatStyle.dateTime.day().month(.abbreviated).year()
+            held += " from \(range.lowerBound.formatted(style)) to \(range.upperBound.formatted(style))"
+        }
+        held += ", made on \(backup.createdAt.formatted(date: .abbreviated, time: .omitted))."
+        guard existing > 0 else { return held }
+        let current = existing == 1 ? "the 1 payment" : "the \(existing) payments"
+        return held + " It replaces \(current), categories, cards and rules on this iPhone, which can't be undone."
+    }
+
+    private func restore(_ backup: KiraBackup) {
+        router.homePath = []
+        router.transactionsPath = []
+        router.settingsPath = []
+        do {
+            try BackupService.restore(backup, into: context)
+            SpendingSnapshotWriter.refresh(from: context)
+            restoredCount = backup.paymentCount
+        } catch {
+            context.rollback()
+            restoreError = "Something went wrong, so nothing was changed. Please try again."
+        }
+    }
+
     private func eraseEverything() {
         // Leave any screen that is showing an expense before the expenses go away.
         router.homePath = []

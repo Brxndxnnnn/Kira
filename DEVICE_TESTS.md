@@ -198,6 +198,15 @@ Verified in the Simulator: 141 unit tests (CSV format and escaping, export file 
 - [ ] A foreign currency payment shows its own currency code; a needs-review payment with no amount has a blank Amount.
 - [ ] With no expenses, Export is disabled.
 
+### Back up and restore
+
+- [ ] Back Up Data → the sheet shows the payment count → Share or Save → Save to Files (On My iPhone or iCloud Drive).
+- [ ] Restore from Backup → pick that file → the confirmation names the payment count, the dates and what it replaces → Replace with Backup → "Backup restored".
+- [ ] After restoring: Home, Transactions, categories (icons and order), cards (nicknames), merchant rules and a split bill with a paid-back share all match the original.
+- [ ] Moving to a build signed by another team: back up, delete Kira, install the new build, restore. The file must be outside Kira (Files), since deleting the app deletes Kira's own folder.
+- [ ] Picking a CSV export or another JSON file says it isn't a Kira backup and changes nothing.
+- [ ] With no payments, Back Up Data is disabled and Restore from Backup still works.
+
 ### Erase All Data
 
 - [ ] The confirmation explains that it is permanent and that the Shortcuts automation is not removed.
