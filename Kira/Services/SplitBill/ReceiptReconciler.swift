@@ -82,13 +82,14 @@ nonisolated enum ReceiptReconciler {
     static func score(_ lines: [ReceiptLine], convention: PriceConvention, printedItemCount: Int?) -> Score {
         let parts = ReceiptTextParser.assemble(lines, convention: convention)
         let itemsSum = parts.items.reduce(Decimal.zero) { $0 + $1.total }
-        let chargesSum = parts.charges.reduce(Decimal.zero) { $0 + $1.amount }
+        let inSubtotal = parts.charges.filter(\.inSubtotal).reduce(Decimal.zero) { $0 + $1.amount }
+        let added = parts.charges.filter { !$0.inSubtotal }.reduce(Decimal.zero) { $0 + $1.amount }
         var error: Decimal?
         if let subtotal = parts.subtotal {
-            error = abs(itemsSum - subtotal)
+            error = abs(itemsSum + inSubtotal - subtotal)
         }
         if let total = parts.total {
-            error = (error ?? 0) + abs((parts.subtotal ?? itemsSum) + chargesSum - total)
+            error = (error ?? 0) + abs((parts.subtotal ?? itemsSum + inSubtotal) + added - total)
         }
         let countMismatch = printedItemCount.map { $0 != parts.items.reduce(0) { $0 + $1.qty } } ?? false
         return Score(error: error, countMismatch: countMismatch)

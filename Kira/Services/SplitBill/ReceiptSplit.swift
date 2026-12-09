@@ -28,15 +28,23 @@ nonisolated struct ReceiptSplit: Equatable, Sendable {
     }
 
     var items: [Item]
-    /// The subtotal printed on the receipt, if Kira found one.
+    /// The items' part of the subtotal printed on the receipt (any charge
+    /// already counted in it taken out), if Kira found one.
     var subtotal: Decimal?
+    /// The total printed on the receipt, if Kira found one. The split always
+    /// shares out what was paid; this is only shown when the two differ.
+    var printedTotal: Decimal?
+    /// The receipt's currency as confirmed on the check-the-scan screen.
+    var currency: String?
 
     init(_ raw: RawExtraction) {
         let cleaned = raw.sanitized()
         items = cleaned.items.enumerated().map { index, item in
             Item(id: index, name: item.name, qty: item.qty, total: item.total)
         }
-        subtotal = cleaned.subtotal
+        subtotal = cleaned.itemsSubtotal
+        printedTotal = cleaned.total
+        currency = cleaned.currency
     }
 
     var itemsTotal: Decimal { items.reduce(0) { $0 + $1.total } }

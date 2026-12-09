@@ -81,6 +81,7 @@ nonisolated enum ReceiptValidator {
         let minor = Money.minorUnit(for: currency)
         let items = extraction.items
         let chargesSum = extraction.charges.reduce(Decimal.zero) { $0 + $1.amount }
+        let chargesAfterSubtotal = extraction.chargesAfterSubtotal
         let itemsSum = items.reduce(Decimal.zero) { $0 + $1.total }
 
         // Bounds.
@@ -116,16 +117,17 @@ nonisolated enum ReceiptValidator {
         if extraction.total == nil { flag(.missingTotal, "") }
 
         // Arithmetic, with two minor units of slack per item for printed rounding.
-        if let subtotal = extraction.subtotal, subtotal != 0, !items.isEmpty {
-            let gap = abs(itemsSum - subtotal)
+        if let subtotal = extraction.subtotal, subtotal != 0, !items.isEmpty, let itemsSubtotal = extraction.itemsSubtotal {
+            // Charges printed above the subtotal and counted in it aren't items.
+            let gap = abs(itemsSum - itemsSubtotal)
             if gap > minor * 2 * Decimal(items.count) {
                 flag(.itemsSumMismatch, "items \(itemsSum) vs subtotal \(subtotal)")
             }
         }
         if let subtotal = extraction.subtotal, subtotal != 0, let total = extraction.total {
-            let gap = abs(subtotal + chargesSum - total)
+            let gap = abs(subtotal + chargesAfterSubtotal - total)
             if gap > minor * 2 {
-                flag(.totalMismatch, "subtotal \(subtotal) + charges \(chargesSum) vs total \(total)")
+                flag(.totalMismatch, "subtotal \(subtotal) + charges \(chargesAfterSubtotal) vs total \(total)")
             }
         }
         if (extraction.subtotal == nil || extraction.subtotal == 0), !items.isEmpty, let total = extraction.total {

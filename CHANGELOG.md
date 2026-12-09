@@ -58,6 +58,8 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Fixed
 
+- Receipts: a line like "Total Tax (9% GST)" is read as the tax, not the bill's total, so the real Total line is no longer left out. A service charge printed above the subtotal is counted as part of it instead of making the items look short. A "1-for-1" item becomes two, to give each to a different person. An inch mark misread as accented letters ("12ịḷỏiPizza") reads as 12".
+- When a receipt's total is different from what you paid (say a voucher covered part of the bill), Check the Scan and the split now say both amounts, and that the split shares out what you paid. Choosing Total or Subtotal for a line leaves out the line that had it before.
 - Paying a shop by scanning a PayLah! QR code is now logged. Its email says "Scan & Pay Transfer", which Kira didn't recognise, and names a shop rather than a person.
 - Kira's notifications showed a blank icon on iPhones that had Kira installed before it had an app icon. The build number is raised with each icon change, so iOS picks up the new one.
 - The "payment logged" confirmation now appears as a banner at the top of the screen instead of going silently to Notification Center.

@@ -116,7 +116,7 @@ struct SplitBillSheet: View {
             }
             .onChange(of: receipt) { applyReceipt() }
             .sheet(isPresented: $isScanning) {
-                ReceiptScanSheet(currencyCode: expense.currencyCode) { raw in receipt = ReceiptSplit(raw) }
+                ReceiptScanSheet(currencyCode: expense.currencyCode, paidAmount: expense.amount) { raw in receipt = ReceiptSplit(raw) }
             }
             .onChange(of: isEven) { _, even in
                 // Turning it off starts from the even amounts, ready to adjust.
@@ -201,8 +201,17 @@ struct SplitBillSheet: View {
         .listRowBackground(item.people.isEmpty ? Color.orange.opacity(0.10) : nil)
     }
 
-    @ViewBuilder
+    /// A section footer shows a single view, so the status and the note about
+    /// the receipt's total are stacked in one.
     private func receiptFooter(_ receipt: ReceiptSplit) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            receiptStatus(receipt)
+            receiptTotalNote(receipt)
+        }
+    }
+
+    @ViewBuilder
+    private func receiptStatus(_ receipt: ReceiptSplit) -> some View {
         let unassigned = receipt.amounts(forPeople: count, total: expense.amount, currencyCode: expense.currencyCode).unassigned
         if receipt.unassignedItemCount > 0 {
             Label("\(receipt.unassignedItemCount) not given to anyone yet. Save stays off until every item has someone.", systemImage: "exclamationmark.circle.fill")
@@ -214,6 +223,15 @@ struct SplitBillSheet: View {
             Text("No subtotal on the receipt, so anything beyond the items (tax, service) is shared in proportion.")
         } else {
             Text("Tax and service charge are shared in proportion to what each person had.")
+        }
+    }
+
+    @ViewBuilder
+    private func receiptTotalNote(_ receipt: ReceiptSplit) -> some View {
+        if let printed = receipt.printedTotal, receipt.currency == nil || receipt.currency == expense.currencyCode,
+           abs(printed - expense.amount) > Money.minorUnit(for: expense.currencyCode) * 2 {
+            // The split shares out what was paid, never the receipt's figure.
+            Label("The receipt says \(Money.format(printed, currency: expense.currencyCode)), but you paid \(expense.formattedAmount). This split shares out the \(expense.formattedAmount) you paid.", systemImage: "info.circle")
         }
     }
 
