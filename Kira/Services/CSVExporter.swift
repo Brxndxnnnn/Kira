@@ -110,8 +110,10 @@ nonisolated enum CSVExporter {
 extension CSVExporter {
     /// A finished export, ready to share.
     struct Export: Identifiable, Equatable {
+        enum Kind { case csv, backup }
         let url: URL
         let expenseCount: Int
+        var kind: Kind = .csv
         var id: URL { url }
     }
 

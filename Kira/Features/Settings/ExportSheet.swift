@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shown once a CSV export has been written: says what is in it and hands it to the share sheet.
+/// Shown once a CSV export or a backup has been written: says what is in it and hands it to the share sheet.
 struct ExportSheet: View {
     let export: CSVExporter.Export
 
@@ -9,7 +9,7 @@ struct ExportSheet: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.l) {
-            Image(systemName: "tablecells.fill")
+            Image(systemName: export.kind == .backup ? "externaldrive.fill.badge.checkmark" : "tablecells.fill")
                 .font(.system(size: 40, weight: .medium))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tint)
@@ -19,7 +19,7 @@ struct ExportSheet: View {
                 .accessibilityHidden(true)
 
             VStack(spacing: Theme.Spacing.s) {
-                Text("Your export is ready")
+                Text(export.kind == .backup ? "Your backup is ready" : "Your export is ready")
                     .font(.title2.weight(.semibold))
                 Text(summary)
                     .font(.callout)
@@ -50,6 +50,10 @@ struct ExportSheet: View {
     }
 
     private var summary: String {
+        if export.kind == .backup {
+            let count = export.expenseCount == 1 ? "1 payment" : "\(export.expenseCount) payments"
+            return "\(count), with your categories, cards, merchant rules and split bills. Save it to Files or iCloud Drive, then use Restore from Backup on your new iPhone or after reinstalling. Anyone with the file can read it."
+        }
         let count = export.expenseCount == 1 ? "1 expense" : "\(export.expenseCount) expenses"
         return "\(count) in a CSV file that opens in Numbers, Excel or Google Sheets. Once you share it, the copy is no longer under Kira's control."
     }
