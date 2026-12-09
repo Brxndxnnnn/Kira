@@ -250,7 +250,7 @@ nonisolated enum SetupStep: Int, CaseIterable, Identifiable, Sendable {
 
     /// Kira Auto Track on iCloud. Changing the shortcut means sharing it again and
     /// putting the new link here.
-    static let autoTrackURL = URL(string: "https://www.icloud.com/shortcuts/944da308d20a4141a6c05aea09cbd66d")!
+    static let autoTrackURL = URL(string: "https://www.icloud.com/shortcuts/7d344609d6f644f3b5419c66a57ca974")!
 }
 
 /// One screenshot of the Shortcuts app, with the part worth showing and the thing to tap.

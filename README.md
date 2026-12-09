@@ -29,7 +29,9 @@ xcodebuild -project Kira.xcodeproj -scheme Kira \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
 ```
 
-To run on a real iPhone, open the project in Xcode, select the Kira target, and set your team under Signing & Capabilities. The bundle identifier (`app.kira.Kira`) and App Group (`group.app.kira.Kira`) are placeholders: change both to identifiers you own, and keep `KiraStore.appGroupID` and `Config/Kira.entitlements` in step.
+To run on a real iPhone, open the project in Xcode and sign in with the Apple ID of the Kira developer team (team `8NYV5KFPH3`), which owns the bundle identifier `sg.kiraapp.Kira` (plus `.Widgets` and `.NotificationContent`) and the App Group `group.sg.kiraapp.Kira`. These are final: the App Group name is also in `KiraShared.appGroupID` and both entitlements files, so change them together if ever needed. To build with another team, change the team and all four identifiers locally, and don't commit that.
+
+Data doesn't carry over between builds signed by different teams: iOS treats them as different apps. Back up in Settings first, then delete the app, install the other build and restore.
 
 ### Debug launch arguments
 
@@ -55,7 +57,7 @@ Debug builds accept these, which is how screens are inspected from the command l
 Example:
 
 ```sh
-xcrun simctl launch booted app.kira.Kira \
+xcrun simctl launch booted sg.kiraapp.Kira \
   -captureMerchant "TOAST BOX 0123 SINGAPORE SG" -captureAmount 'S$12.50' -captureCard "DBS Altitude Visa"
 ```
 

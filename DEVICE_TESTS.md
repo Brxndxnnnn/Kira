@@ -2,7 +2,7 @@
 
 Things that cannot be verified in the Simulator and need a physical iPhone. Tick each one off and write down what you saw. Items are grouped by the milestone that introduced them.
 
-**Before the first device run:** set your team in Xcode (Kira target → Signing & Capabilities) and replace the placeholder bundle identifier `app.kira.Kira` and App Group `group.app.kira.Kira` with ones you own. See the README.
+**Before the first device run:** sign in to Xcode with the Kira team's Apple ID; the project is set up for its team and `sg.kiraapp.Kira`. See the README.
 
 ## Milestone 1 — foundation
 
