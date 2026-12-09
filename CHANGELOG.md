@@ -58,6 +58,8 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Fixed
 
+- After reinstalling Kira, or skipping the setup guide, notifications never arrived: Kira hadn't been allowed to send them, and nothing said so, so transfers waited silently for a category. Kira now asks as soon as you open it once a payment has been logged, Settings says when notifications are blocked with a button to fix it, and Home warns if they're turned off.
+- Things to check (payments missing details, transfers to sort) is now at the top of Home instead of under the month, so it isn't missed.
 - Paying a shop by scanning a PayLah! QR code is now logged. Its email says "Scan & Pay Transfer", which Kira didn't recognise, and names a shop rather than a person.
 - Kira's notifications showed a blank icon on iPhones that had Kira installed before it had an app icon. The build number is raised with each icon change, so iOS picks up the new one.
 - The "payment logged" confirmation now appears as a banner at the top of the screen instead of going silently to Notification Center.
