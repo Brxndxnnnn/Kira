@@ -224,6 +224,9 @@ Verified in the Simulator: 141 unit tests (CSV format and escaping, export file 
 
 ## Confirmation banner
 
+- [ ] A new install that skipped the setup guide (or one restored from a backup): opening Kira after the first automatic payment asks for notifications once.
+- [ ] With notifications turned off for Kira in the Settings app: Home shows "Notifications are off" at the top, and tapping it opens Kira's notification settings; Settings shows Turn On in Settings under Confirm Each Payment. Both disappear on coming back after turning them on.
+- [ ] A PayNow to someone new: "Paid NAME · What was it for?" arrives, and Things to check at the top of Home says 1 transfer to sort.
 - [ ] After an Apple Pay payment with the phone unlocked, Kira's confirmation appears as a banner at the top of the screen (merchant as the title; amount, category and card below).
 - [ ] With the phone locked, the same confirmation appears on the Lock Screen.
 - [ ] With "Show When Run" switched off on the Log Apple Pay Transaction action, Shortcuts shows no notification of its own, and Kira's banner still appears.
