@@ -5,6 +5,7 @@ struct ExpenseDetailView: View {
     let expense: Expense
 
     @Environment(\.modelContext) private var context
+    @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -143,10 +144,8 @@ struct ExpenseDetailView: View {
             Button("Delete", role: .destructive) {
                 deleteCount += 1
                 dismiss()
-                ExpenseEditor.delete(expense, in: context)
+                router.recentlyDeleted = ExpenseEditor.delete(expense, in: context)
             }
-        } message: {
-            Text("This can't be undone.")
         }
         .sensoryFeedback(.success, trigger: confirmCount)
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
@@ -382,6 +381,7 @@ private struct DetailRow<Value: View>: View {
     NavigationStack {
         ExpenseDetailView(expense: SampleData.anyExpense)
     }
+    .environment(AppRouter())
     .modelContainer(SampleData.previewContainer)
 }
 #endif
