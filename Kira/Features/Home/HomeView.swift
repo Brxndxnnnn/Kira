@@ -14,6 +14,9 @@ struct HomeView: View {
     /// The oldest entry, so Home doesn't offer to go back to months with nothing in them.
     @Query(HomeView.earliestDescriptor) private var earliest: [Expense]
     @State private var showsCaughtUp = false
+    @AppStorage(AppSettings.Key.notifications, store: KiraShared.defaults) private var confirmationsOn = true
+    /// What iOS allows; checked on opening and on every return to Kira.
+    @State private var notificationAccess: NotificationAccess = .allowed
 
     @Namespace private var zoom
     /// The date Home reads as "now". Kept live (refreshed when the app comes
@@ -111,6 +114,11 @@ struct HomeView: View {
                 showsCaughtUp = false
             }
         }
+        .task(id: NotificationCheck(isActive: scenePhase == .active,
+                                    isGuiding: router.isShowingOnboarding || router.isShowingSetup,
+                                    hasAutomaticCaptures: !latestCapture.isEmpty, confirmationsOn: confirmationsOn)) {
+            await checkNotifications()
+        }
         .navigationDestination(for: Expense.self) { expense in
             ExpenseDetailView(expense: expense)
                 .navigationTransition(.zoom(sourceID: expense.persistentModelID, in: zoom))
@@ -128,6 +136,16 @@ struct HomeView: View {
                 router.isShowingSetup = true
             }
             .accessibilityHint("Opens the setup guide")
+        }
+
+        if NotificationAccess.homeWarns(notificationAccess, confirmationsOn: confirmationsOn,
+                                        hasAutomaticCaptures: !latestCapture.isEmpty) {
+            AttentionCard(symbol: "bell.slash.fill", title: "Notifications are off",
+                          detail: "Kira can't confirm payments or ask what a transfer was for. Turn them on in Settings.",
+                          tint: .orange) {
+                NotificationAccess.openSettings()
+            }
+            .accessibilityHint("Opens Kira's notification settings")
         }
 
         if let staleCapture {
@@ -169,6 +187,28 @@ struct HomeView: View {
     /// Days without an automatic capture, when there have been enough to say so.
     private var staleCapture: CaptureWarning? {
         CaptureWarning(lastCapture: latestCapture.first?.date, now: now)
+    }
+
+    private struct NotificationCheck: Equatable {
+        let isActive: Bool
+        let isGuiding: Bool
+        let hasAutomaticCaptures: Bool
+        let confirmationsOn: Bool
+    }
+
+    /// Asks for notification permission the first time it matters, in the
+    /// foreground where iOS can show the alert; captures run in the background,
+    /// where a notification without permission just disappears.
+    private func checkNotifications() async {
+        guard scenePhase == .active else { return }
+        var access = await NotificationAccess.current()
+        if NotificationAccess.shouldAsk(access, confirmationsOn: confirmationsOn,
+                                        hasAutomaticCaptures: !latestCapture.isEmpty,
+                                        isGuiding: router.isShowingOnboarding || router.isShowingSetup) {
+            await CaptureNotifier.requestAuthorization()
+            access = await NotificationAccess.current()
+        }
+        notificationAccess = access
     }
 
     /// Review first, since an entry may need its amount before it can be sorted;

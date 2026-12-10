@@ -151,32 +151,19 @@ struct SplitBillSheet: View {
     private func receiptRow(_ item: ReceiptSplit.Item) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack(alignment: .firstTextBaseline) {
-                Group {
-                    if let unit = item.unit {
-                        Text(verbatim: item.name) + Text(" · \(unit.number) of \(unit.of)").foregroundStyle(.secondary)
-                    } else {
-                        Text(verbatim: item.qty > 1 ? "\(item.qty) × \(item.name)" : item.name)
-                    }
-                }
-                .font(.subheadline.weight(.medium))
+                Text(verbatim: item.qty > 1 ? "\(item.qty) × \(item.name)" : item.name)
+                    .font(.subheadline.weight(.medium))
                 Spacer(minLength: Theme.Spacing.s)
                 Text(Money.format(item.total, currency: expense.currencyCode))
                     .font(.subheadline)
                     .monospacedDigit()
             }
-            if item.canSplit {
-                Button("Split into \(item.qty)", systemImage: "square.split.2x1") {
-                    receipt?.splitByQuantity(item.id, currencyCode: expense.currencyCode)
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.borderless)
-                .accessibilityHint("Makes one item for each, so different people can have them")
-            } else if let unit = item.unit, unit.number == 1 {
-                Button("Join \(unit.of) Back Together", systemImage: "arrow.triangle.merge") {
-                    receipt?.joinPieces(of: unit.groupID)
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.borderless)
+            if item.qty > 1 {
+                // The basis of the split: what one of them cost.
+                Text(unitPriceText(item))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
             FlowLayout(spacing: 6) {
                 ForEach(0..<count, id: \.self) { person in
@@ -196,9 +183,60 @@ struct SplitBillSheet: View {
                     .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.4)))
             }
             .buttonStyle(.plain)
+            if item.canSetUnits {
+                unitCounts(item)
+            }
         }
         .padding(.vertical, 4)
         .listRowBackground(item.people.isEmpty ? Color.orange.opacity(0.10) : nil)
+    }
+
+    /// "2 × $1.00", or "3 for $10.00" when one of them isn't a whole number of cents.
+    private func unitPriceText(_ item: ReceiptSplit.Item) -> String {
+        let unit = item.total / Decimal(item.qty)
+        let rounded = unit.rounded(scale: Money.minorUnitDigits(for: expense.currencyCode))
+        return rounded == unit
+            ? "\(item.qty) × \(Money.format(unit, currency: expense.currencyCode))"
+            : "\(item.qty) for \(Money.format(item.total, currency: expense.currencyCode))"
+    }
+
+    /// Shown only where it can change the answer: an item with a quantity shared
+    /// by several people. The money is split evenly unless someone sets who had
+    /// how many.
+    @ViewBuilder
+    private func unitCounts(_ item: ReceiptSplit.Item) -> some View {
+        if let counts = item.unitCounts {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                ForEach(item.people.sorted(), id: \.self) { person in
+                    let units = counts[person] ?? 0
+                    Stepper(value: Binding(
+                        get: { units },
+                        set: { receipt?.setUnits($0, for: person, on: item.id) }
+                    ), in: 0...(units + item.unclaimedUnits)) {
+                        Text("\(personName(person)) had \(units)")
+                            .font(.caption)
+                            .monospacedDigit()
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("\(personName(person)) had \(units) of \(item.qty)")
+                }
+                if item.unclaimedUnits > 0 {
+                    Label("\(item.unclaimedUnits) of \(item.qty) not claimed, so they go to you.", systemImage: "exclamationmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                Button("Split Evenly Instead") { receipt?.countUnits(false, on: item.id) }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.borderless)
+            }
+        } else {
+            Button("Split evenly · Set Who Had How Many", systemImage: "plusminus") {
+                receipt?.countUnits(true, on: item.id)
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.borderless)
+            .accessibilityHint("For when people had different numbers of this item")
+        }
     }
 
     /// A section footer shows a single view, so the status and the note about

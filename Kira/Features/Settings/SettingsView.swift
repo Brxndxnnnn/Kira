@@ -25,7 +25,9 @@ struct SettingsView: View {
     @Query(filter: #Predicate<Expense> { $0.statusRaw == "needsReview" }) private var needingReview: [Expense]
     @State private var notificationsEnabled = AppSettings.confirmationNotificationsEnabled
     @State private var liveActivityEnabled = AppSettings.liveActivityEnabled
-    @State private var notificationsDenied = false
+    /// What iOS allows, which the switch alone doesn't show.
+    @State private var notificationAccess: NotificationAccess = .allowed
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppSettings.Key.appearance, store: KiraShared.defaults)
     private var appearance: AppSettings.Appearance = .system
 
@@ -62,13 +64,28 @@ struct SettingsView: View {
                     }
                 }
                 Toggle("Confirm Each Payment", systemImage: "bell.badge.fill", isOn: $notificationsEnabled)
+                if notificationsEnabled && notificationAccess != .allowed {
+                    // The switch is on but iOS isn't letting anything through.
+                    Button {
+                        if notificationAccess == .notAsked {
+                            Task {
+                                await CaptureNotifier.requestAuthorization()
+                                notificationAccess = await .current()
+                            }
+                        } else {
+                            NotificationAccess.openSettings()
+                        }
+                    } label: {
+                        Label(notificationAccess == .notAsked ? "Allow Notifications" : "Turn On in Settings",
+                              systemImage: "bell.slash.fill")
+                            .foregroundStyle(.orange)
+                    }
+                }
                 Toggle("Live Activity", systemImage: "platter.filled.top.iphone", isOn: $liveActivityEnabled)
             } header: {
                 Text("Apple Pay Capture")
             } footer: {
-                Text(notificationsDenied
-                    ? "Notifications are turned off for Kira in the Settings app, so confirmations can't be shown."
-                    : "Shows a banner when an Apple Pay payment is logged. The Live Activity puts the payment on the Lock Screen and in the Dynamic Island for a few minutes.")
+                Text(Self.captureFooter(confirmationsOn: notificationsEnabled, access: notificationAccess))
             }
             .onChange(of: liveActivityEnabled) { _, enabled in
                 AppSettings.liveActivityEnabled = enabled
@@ -77,14 +94,16 @@ struct SettingsView: View {
             .onChange(of: notificationsEnabled) { _, enabled in
                 AppSettings.confirmationNotificationsEnabled = enabled
                 if enabled {
-                    Task { notificationsDenied = await !CaptureNotifier.requestAuthorization() }
-                } else {
-                    notificationsDenied = false
+                    Task {
+                        await CaptureNotifier.requestAuthorization()
+                        notificationAccess = await .current()
+                    }
                 }
             }
-            .task {
-                let status = await CaptureNotifier.authorizationStatus()
-                notificationsDenied = notificationsEnabled && status == .denied
+            .task(id: scenePhase) {
+                // Again on coming back from the Settings app, where it may have changed.
+                guard scenePhase == .active else { return }
+                notificationAccess = await .current()
             }
 
             Section {
@@ -270,6 +289,18 @@ enum AppVersion {
 }
 
 extension SettingsView {
+    /// Says what Confirm Each Payment does, or why nothing is arriving.
+    static func captureFooter(confirmationsOn: Bool, access: NotificationAccess) -> String {
+        switch (confirmationsOn, access) {
+        case (true, .notAsked):
+            "Kira hasn't been allowed to send notifications yet, so it can't confirm payments or ask what a transfer was for."
+        case (true, .denied):
+            "Notifications are off for Kira in the Settings app, so it can't confirm payments or ask what a transfer was for."
+        default:
+            "Confirm Each Payment shows a notification when a payment is logged, and asks what a transfer was for. The Live Activity puts the payment on the Lock Screen and in the Dynamic Island for a few minutes."
+        }
+    }
+
     /// Says what the backup holds and what it replaces, before anything changes.
     static func restoreMessage(_ backup: KiraBackup, replacing existing: Int) -> String {
         let count = backup.paymentCount == 1 ? "1 payment" : "\(backup.paymentCount) payments"
