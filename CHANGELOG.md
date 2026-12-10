@@ -7,7 +7,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 ### Added
 
 - Back up and restore. Settings → Back Up Data saves everything (payments, categories, cards, merchant rules and split bills) in one file to keep in Files or iCloud Drive. Restore from Backup brings it back on a new iPhone or after reinstalling, replacing what's there once you confirm. Kira has no account, so this is how your data moves with you.
-- Scan a receipt to split a bill item by item. Kira reads it on the iPhone (camera or photo), shows what it read beside the photo to check, and keeps the reading whose items, tax and total add up. Then tap who had each item; an item with a quantity can be split into pieces. The photo is never saved.
+- Scan a receipt to split a bill item by item. Kira reads it on the iPhone (camera or photo), shows what it read beside the photo to check, and keeps the reading whose items, tax and total add up. Then tap who had each item. An item with a quantity shows the price of one ("4 × $2.00"); shared, it's split evenly, or set who had how many ("You had 3, Person 2 had 1"), with any not claimed going to you. The photo is never saved.
 - Spend rings on Home: a ring for each day fills against your usual day, coloured by category. Tap a day to see its spending and payments; open the month to see every day.
 - After changing a payment's category, Kira offers to update past payments to the same merchant, and for a transfer to always put payments to that person in that category. Categories you picked yourself are never changed.
 - NETS QR payments made in DBS digibank are logged from digibank's "NETS Scan & Pay" notification. They're saved as payments to the shop and categorised from its name, like an Apple Pay payment, instead of asking what they were for.
@@ -59,6 +59,9 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Fixed
 
+- Receipts: "Coffee 3 @ 1.20" is three at $1.20, not one "Coffee 3 @" for $1.20, and "@ 3.50 each" no longer leaves "@" in the name. A gap the reader puts inside a price ("$1 6.80") no longer turns it into $6.80. "*2", "✕2" and a bare "(2)" count as quantities. When nothing adds up, prices are read as line totals instead of whichever reading came closest, and a line printing both prices that disagree ("2 x 3.50  7.50") is flagged.
+- Receipts: a line like "Total Tax (9% GST)" is read as the tax, not the bill's total, so the real Total line is no longer left out. A service charge printed above the subtotal is counted as part of it instead of making the items look short. A "1-for-1" item becomes two, to give each to a different person. An inch mark misread as accented letters ("12ịḷỏiPizza") reads as 12".
+- When a receipt's total is different from what you paid (say a voucher covered part of the bill), Check the Scan and the split now say both amounts, and that the split shares out what you paid. Choosing Total or Subtotal for a line leaves out the line that had it before.
 - After reinstalling Kira, or skipping the setup guide, notifications never arrived: Kira hadn't been allowed to send them, and nothing said so, so transfers waited silently for a category. Kira now asks as soon as you open it once a payment has been logged, Settings says when notifications are blocked with a button to fix it, and Home warns if they're turned off.
 - Things to check (payments missing details, transfers to sort) is now at the top of Home instead of under the month, so it isn't missed.
 - Paying a shop by scanning a PayLah! QR code is now logged. Its email says "Scan & Pay Transfer", which Kira didn't recognise, and names a shop rather than a person.

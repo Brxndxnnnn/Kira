@@ -7,6 +7,9 @@ struct ReceiptReviewView: View {
     let image: Data
     /// The payment's currency, used unless the receipt printed a currency code.
     let paymentCurrency: String
+    /// What was actually paid. The split shares this out, so a receipt total
+    /// that differs is spelled out here.
+    var paidAmount: Decimal? = nil
     var onUse: (RawExtraction) -> Void
     var onEnterManually: () -> Void
 
@@ -17,7 +20,12 @@ struct ReceiptReviewView: View {
     }
 
     private var warnings: [ReceiptWarning] {
-        ReceiptValidator.validate(extraction.sanitized(), currency: currency, paidCurrency: paymentCurrency)
+        ReceiptValidator.validate(
+            extraction.sanitized(), currency: currency,
+            // Only comparable in the same currency.
+            paidAmount: currency == paymentCurrency ? paidAmount : nil,
+            paidCurrency: paymentCurrency
+        )
             .filter { $0.code != .missingSubtotal || extraction.items.isEmpty == false }
     }
 
@@ -126,11 +134,34 @@ struct ReceiptReviewView: View {
                     .foregroundStyle(.green)
             }
             ForEach(warnings, id: \.self) { warning in
-                Label(warning.code.message, systemImage: warning.code.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                Label(message(for: warning), systemImage: warning.code.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(warning.code.isError ? .red : .orange)
             }
         }
+    }
+
+    /// A warning in words, with the actual amounts where they help.
+    private func message(for warning: ReceiptWarning) -> String {
+        if warning.code == .paymentMismatch, let total = extraction.total, let paidAmount {
+            let paid = Money.format(paidAmount, currency: currency)
+            return "The receipt says \(Money.format(total, currency: currency)), but you paid \(paid). The split will share out the \(paid) you paid."
+        }
+        return warning.code.message
+    }
+
+    /// Sets what a line is. A receipt has one subtotal and one total, so choosing
+    /// either for a line leaves out the line that had it before.
+    private func setKind(_ kind: ReceiptLine.Kind, for id: Int) {
+        if kind == .total || kind == .subtotal {
+            for index in extraction.lines.indices where extraction.lines[index].kind == kind && extraction.lines[index].id != id {
+                extraction.lines[index].kind = .ignored
+            }
+        }
+        if let index = extraction.lines.firstIndex(where: { $0.id == id }) {
+            extraction.lines[index].kind = kind
+        }
+        extraction.reassemble()
     }
 
     /// Items match the subtotal and the charges make the total, with nothing to warn about.
@@ -183,7 +214,7 @@ struct ReceiptReviewView: View {
                 Menu {
                     Picker("This line is", selection: Binding(
                         get: { line.wrappedValue.kind },
-                        set: { line.wrappedValue.kind = $0; extraction.reassemble() }
+                        set: { setKind($0, for: value.id) }
                     )) {
                         ForEach(ReceiptLine.Kind.allCases, id: \.self) { kind in
                             Text(kind.label).tag(kind)
