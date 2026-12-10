@@ -19,7 +19,7 @@ struct TransactionsView: View {
     @State private var selected: Expense?
 
     /// From this width the list and a payment sit side by side, as on Home.
-    static let sideBySideWidth: CGFloat = 700
+    nonisolated static let sideBySideWidth: CGFloat = 700
 
     var body: some View {
         @Bindable var model = model
