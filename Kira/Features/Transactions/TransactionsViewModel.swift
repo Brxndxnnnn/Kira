@@ -29,8 +29,12 @@ final class TransactionsViewModel {
     var category: Category?
     var card: Card?
     var needsReviewOnly = false
+    /// The month the list shows (any day in it), or nil for every month. A
+    /// search always looks through every month.
+    var month: Date?
 
     var hasActiveFilters: Bool { category != nil || card != nil || needsReviewOnly }
+    var isSearching: Bool { !trimmedSearch.isEmpty }
     var isFiltering: Bool { hasActiveFilters || !trimmedSearch.isEmpty }
 
     private var trimmedSearch: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -41,9 +45,10 @@ final class TransactionsViewModel {
         needsReviewOnly = false
     }
 
-    func filtered(_ expenses: [Expense]) -> [Expense] {
+    func filtered(_ expenses: [Expense], calendar: Calendar = .current) -> [Expense] {
         let query = trimmedSearch
         return expenses.filter { expense in
+            if query.isEmpty, let month, !calendar.isDate(expense.date, equalTo: month, toGranularity: .month) { return false }
             if needsReviewOnly, !expense.needsReview { return false }
             if let category, expense.category?.persistentModelID != category.persistentModelID { return false }
             if let card, expense.card?.persistentModelID != card.persistentModelID { return false }
@@ -66,7 +71,7 @@ final class TransactionsViewModel {
         calendar: Calendar = .current,
         homeCurrency: String = Money.homeCurrency
     ) -> [DaySection] {
-        Dictionary(grouping: filtered(expenses)) { calendar.startOfDay(for: $0.date) }
+        Dictionary(grouping: filtered(expenses, calendar: calendar)) { calendar.startOfDay(for: $0.date) }
             .map { day, items in
                 DaySection(
                     day: day,
@@ -77,5 +82,39 @@ final class TransactionsViewModel {
                 )
             }
             .sorted { $0.day > $1.day }
+    }
+
+    /// Money out and money in across what the list shows, in the home currency
+    /// (other currencies can't be added without rates).
+    struct Totals: Equatable {
+        var spent: Decimal = 0
+        var received: Decimal = 0
+    }
+
+    func totals(
+        from expenses: [Expense],
+        calendar: Calendar = .current,
+        homeCurrency: String = Money.homeCurrency
+    ) -> Totals {
+        filtered(expenses, calendar: calendar).reduce(into: Totals()) { totals, expense in
+            guard expense.currencyCode == homeCurrency else { return }
+            if expense.isReceived {
+                totals.received += expense.amount
+            } else {
+                totals.spent += expense.amount
+            }
+        }
+    }
+
+    /// Moves the month shown by `months`, never past the month of `now`.
+    func stepMonth(by months: Int, now: Date = .now, calendar: Calendar = .current) {
+        let current = month ?? now
+        guard let next = calendar.date(byAdding: .month, value: months, to: current) else { return }
+        month = min(next, now)
+    }
+
+    /// The months that have entries, newest first, to choose from.
+    static func months(in expenses: [Expense], calendar: Calendar = .current) -> [Date] {
+        Set(expenses.compactMap { calendar.dateInterval(of: .month, for: $0.date)?.start }).sorted(by: >)
     }
 }

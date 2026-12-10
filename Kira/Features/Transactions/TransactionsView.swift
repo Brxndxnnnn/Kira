@@ -13,6 +13,13 @@ struct TransactionsView: View {
     @State private var recategorizing: Expense?
     @State private var deleteCount = 0
     @Namespace private var zoom
+    /// Side by side on a wide screen (an unfolded iPhone Duo, an iPad): the
+    /// list on the left, the selected payment on the right.
+    @State private var isWide = false
+    @State private var selected: Expense?
+
+    /// From this width the list and a payment sit side by side, as on Home.
+    static let sideBySideWidth: CGFloat = 700
 
     var body: some View {
         @Bindable var model = model
@@ -27,8 +34,45 @@ struct TransactionsView: View {
                     actionTitle: "Add Expense"
                 ) { router.isAddingExpense = true }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if isWide {
+                HStack(spacing: 0) {
+                    listWithOverlay(sections)
+                        .frame(maxWidth: .infinity)
+                    Divider()
+                    detailPane(sections)
+                        .frame(maxWidth: .infinity)
+                }
             } else {
-                list(sections)
+                listWithOverlay(sections)
+            }
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= Self.sideBySideWidth } action: { isWide = $0 }
+        .background(Color.kiraBackground)
+        .navigationTitle("Transactions")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { filterMenu }
+            ToolbarItem(placement: .topBarTrailing) { AddExpenseButton() }
+        }
+        .navigationDestination(for: Expense.self) { expense in
+            ExpenseDetailView(expense: expense)
+                .navigationTransition(.zoom(sourceID: expense.persistentModelID, in: zoom))
+        }
+        .onAppear {
+            // The list opens on this month.
+            if model.month == nil { model.month = .now }
+            applyDebugLaunchOptions()
+        }
+        .sheet(item: $recategorizing) { expense in
+            CategoryPickerSheet(selected: expense.category) { category in
+                ExpenseEditor.setCategory(category, for: expense, in: context)
+            }
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
+    }
+
+    private func listWithOverlay(_ sections: [DaySection]) -> some View {
+        @Bindable var model = model
+        return list(sections)
                     .overlay {
                         if sections.isEmpty {
                             EmptyStateView(
@@ -41,25 +85,22 @@ struct TransactionsView: View {
                         }
                     }
                     .searchable(text: $model.searchText, prompt: "Merchant, category, note or amount")
+    }
+
+    /// The selected payment, beside the list on a wide screen. With none chosen
+    /// (or the chosen one deleted), the newest in the list.
+    @ViewBuilder
+    private func detailPane(_ sections: [DaySection]) -> some View {
+        let visible = sections.flatMap(\.expenses)
+        if let expense = selected.flatMap({ chosen in visible.first { $0.persistentModelID == chosen.persistentModelID } }) ?? visible.first {
+            NavigationStack {
+                ExpenseDetailView(expense: expense)
             }
+            .id(expense.persistentModelID)
+        } else {
+            ContentUnavailableView("No payment selected", systemImage: "list.bullet.rectangle",
+                                   description: Text("Choose a payment on the left to see it here."))
         }
-        .background(Color.kiraBackground)
-        .navigationTitle("Transactions")
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) { filterMenu }
-            ToolbarItem(placement: .topBarTrailing) { AddExpenseButton() }
-        }
-        .navigationDestination(for: Expense.self) { expense in
-            ExpenseDetailView(expense: expense)
-                .navigationTransition(.zoom(sourceID: expense.persistentModelID, in: zoom))
-        }
-        .onAppear(perform: applyDebugLaunchOptions)
-        .sheet(item: $recategorizing) { expense in
-            CategoryPickerSheet(selected: expense.category) { category in
-                ExpenseEditor.setCategory(category, for: expense, in: context)
-            }
-        }
-        .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
     }
 
     /// `-openFirst` pushes the newest expense's detail at launch; `-deleteFirst`
@@ -79,6 +120,12 @@ struct TransactionsView: View {
 
     private func list(_ sections: [DaySection]) -> some View {
         List {
+            if !model.isSearching {
+                monthSummary
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: Theme.Spacing.s, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if model.hasActiveFilters {
                 activeFilters
                     .listRowInsets(EdgeInsets())
@@ -118,12 +165,32 @@ struct TransactionsView: View {
         .kiraAnimation(value: model.isFiltering)
     }
 
-    private func row(_ expense: Expense) -> some View {
-        NavigationLink(value: expense) {
-            ExpenseRow(expense: expense)
-                .padding(.vertical, 2)
+    @ViewBuilder
+    private func link(_ expense: Expense) -> some View {
+        if isWide {
+            // Side by side: a tap shows the payment on the right instead of opening it.
+            let isSelected = expense.persistentModelID == (selected ?? model.sections(from: expenses).first?.expenses.first)?.persistentModelID
+            Button {
+                selected = expense
+            } label: {
+                ExpenseRow(expense: expense)
+                    .padding(.vertical, 2)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(isSelected ? Color.accentColor.opacity(0.14) : Color.kiraSurface)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        } else {
+            NavigationLink(value: expense) {
+                ExpenseRow(expense: expense)
+                    .padding(.vertical, 2)
+            }
+            .matchedTransitionSource(id: expense.persistentModelID, in: zoom)
         }
-        .matchedTransitionSource(id: expense.persistentModelID, in: zoom)
+    }
+
+    private func row(_ expense: Expense) -> some View {
+        link(expense)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
                 deleteCount += 1
@@ -142,6 +209,96 @@ struct TransactionsView: View {
             }
             .tint(.accentColor)
         }
+    }
+
+    // MARK: Month
+
+    /// ‹ December 2026 ▾ › and what went out and came in that month.
+    private var monthSummary: some View {
+        let calendar = Calendar.current
+        let month = model.month ?? .now
+        let months = TransactionsViewModel.months(in: expenses)
+        let canGoBack = months.last.map { calendar.compare($0, to: month, toGranularity: .month) == .orderedAscending } ?? false
+        let canGoForward = calendar.compare(month, to: .now, toGranularity: .month) == .orderedAscending
+        let totals = model.totals(from: expenses)
+        return VStack(spacing: Theme.Spacing.m) {
+            HStack {
+                monthStep("Previous month", systemImage: "chevron.left", enabled: canGoBack) { model.stepMonth(by: -1) }
+                Spacer()
+                Menu {
+                    Picker("Month", selection: Binding(
+                        get: { calendar.dateInterval(of: .month, for: month)?.start ?? month },
+                        set: { newMonth in withAnimation(Theme.Motion.spring) { model.month = newMonth } }
+                    )) {
+                        ForEach(months, id: \.self) { start in
+                            Text(start.formatted(.dateTime.month(.wide).year())).tag(start)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(month.formatted(.dateTime.month(.wide).year()))
+                            .contentTransition(.numericText())
+                        Image(systemName: "chevron.down").font(.caption.weight(.bold))
+                    }
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.vertical, 10)
+                    .background(Color.kiraSurface, in: .capsule)
+                }
+                .tint(.primary)
+                .accessibilityLabel("Month: \(month.formatted(.dateTime.month(.wide).year()))")
+                Spacer()
+                monthStep("Next month", systemImage: "chevron.right", enabled: canGoForward) { model.stepMonth(by: 1) }
+            }
+            HStack(spacing: 0) {
+                total("Spent", totals.spent, symbol: "arrow.up.right", color: .red)
+                Divider().frame(height: 36)
+                total("Received", totals.received, symbol: "arrow.down.left", color: .green)
+                    .padding(.leading, Theme.Spacing.l)
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.vertical, Theme.Spacing.m)
+            .background(Color.kiraSurface, in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+        }
+        .padding(.top, Theme.Spacing.s)
+        .sensoryFeedback(.selection, trigger: model.month)
+    }
+
+    private func monthStep(_ label: String, systemImage: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(Theme.Motion.spring, action)
+        } label: {
+            Image(systemName: systemImage)
+                .font(.headline)
+                .frame(width: 44, height: 44)
+                .background(Color.kiraSurface, in: .circle)
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+        .accessibilityLabel(label)
+    }
+
+    private func total(_ title: String, _ amount: Decimal, symbol: String, color: Color) -> some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.s) {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(color)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(Money.format(amount))
+                    .font(.amount(.title3))
+                    .foregroundStyle(color)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Filters
