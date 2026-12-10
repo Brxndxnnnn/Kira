@@ -86,6 +86,13 @@ final class AppRouter {
 }
 
 struct RootView: View {
+    /// The role that puts a tab in a bubble of its own beside the tab bar:
+    /// iOS 27's prominent role. iOS 26 gave search that place; iOS 27 moved
+    /// search into the bar with the other tabs.
+    static var scanButtonRole: TabRole {
+        if #available(iOS 27, *) { .prominent } else { .search }
+    }
+
     @State private var router = AppRouter()
     @Environment(\.modelContext) private var modelContext
 
@@ -102,9 +109,9 @@ struct RootView: View {
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
                 NavigationStack(path: $router.settingsPath) { SettingsView() }
             }
-            // Set apart from the tabs as a round button (iOS 26 gives the search role
-            // that place). It never shows a screen: choosing it opens the scanner.
-            Tab("Scan Receipt", systemImage: "camera.viewfinder", value: AppTab.scanReceipt, role: .search) {
+            // Set apart from the tabs as a round button. It never shows a screen:
+            // choosing it opens the scanner.
+            Tab("Scan Receipt", systemImage: "camera.viewfinder", value: AppTab.scanReceipt, role: Self.scanButtonRole) {
                 Color.clear
             }
         }
