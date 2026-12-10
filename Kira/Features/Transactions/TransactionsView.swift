@@ -62,9 +62,14 @@ struct TransactionsView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
     }
 
-    /// `-openFirst` pushes the newest expense's detail at launch. Debug only.
+    /// `-openFirst` pushes the newest expense's detail at launch; `-deleteFirst`
+    /// deletes it, to see the Undo bar. Debug only.
     private func applyDebugLaunchOptions() {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-deleteFirst"), router.recentlyDeleted == nil,
+           let first = expenses.first {
+            router.recentlyDeleted = ExpenseEditor.delete(first, in: context)
+        }
         if ProcessInfo.processInfo.arguments.contains("-openFirst"), router.transactionsPath.isEmpty,
            let first = expenses.first {
             router.transactionsPath = [first]
@@ -123,7 +128,7 @@ struct TransactionsView: View {
             Button(role: .destructive) {
                 deleteCount += 1
                 withAnimation(Theme.Motion.spring) {
-                    ExpenseEditor.delete(expense, in: context)
+                    router.recentlyDeleted = ExpenseEditor.delete(expense, in: context)
                 }
             } label: {
                 Label("Delete", systemImage: "trash.fill")

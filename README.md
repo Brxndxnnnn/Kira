@@ -46,6 +46,7 @@ Debug builds accept these, which is how screens are inspected from the command l
 | `-calendarExpanded` | Open Home with the month grid showing |
 | `-homeDay` | Open Home showing today instead of the month |
 | `-openFirst` | With `-tab transactions`, push the newest expense's detail |
+| `-deleteFirst` | With `-tab transactions`, delete the newest expense to show the Undo bar (uses whichever store the launch is using) |
 | `-showOnboarding` / `-skipOnboarding` | Force or suppress the welcome screens (demo-data launches skip them by default) |
 | `-showSetup`, `-setupStep N` | Open the setup guide, optionally at step N (`SetupStep` raw value: 0–2 Kira Auto Track from its link, 3–11 the Apple Pay automation by hand before iOS 27, 12 notifications, 13 Verify) |
 | `-showReview` | Open the Review queue |
@@ -72,8 +73,8 @@ Kira/
                   FlowLayout, Monogram, ScrollToTop
   Models/         SwiftData models: Expense, Category, MerchantRule, Card, SplitShare (+ SplitMath)
   Services/       KiraStore (container), Seeder (default categories), ExpenseEditor and SplitEditor
-                  (user-driven changes), SpendingSnapshotWriter (widget data), CSVExporter, Backup, DataEraser,
-                  SampleData (debug only)
+                  (user-driven changes), DeletedExpense (undo), SpendingSnapshotWriter (widget data), CSVExporter,
+                  Backup, DataEraser, SampleData (debug only)
     Capture/      RawCapture + CapturePipeline, AmountParser, MerchantCleaner, Categorizer,
                   NotificationReader + NotificationCapture, CaptureCoordinator, CaptureJournal,
                   CaptureNotifier, CaptureStatus, PaymentActivity
