@@ -36,6 +36,8 @@ nonisolated enum ReceiptReconciler {
         }
 
         var best: (choice: Choice, rank: (Decimal, Int, Int))?
+        var bestLineTotal: Choice?
+        var bestLineTotalRank: (Decimal, Int, Int)?
         for (conventionIndex, convention) in conventions.enumerated() {
             for included in subsets {
                 let reading = lines.map { line -> ReceiptLine in
@@ -47,12 +49,29 @@ nonisolated enum ReceiptReconciler {
                 // Closest to adding up first; then a matching item count; then the
                 // plainer reading (line totals, charges added on), as most receipts print.
                 let rank = (score.error ?? 0, score.countMismatch ? 1 : 0, conventionIndex * 10 + included.count)
+                let choice = Choice(convention: convention, includedChargeIDs: included, delta: score.error)
                 if best == nil || rank < best!.rank {
-                    best = (Choice(convention: convention, includedChargeIDs: included, delta: score.error), rank)
+                    best = (choice, rank)
+                }
+                if convention == .lineTotal, bestLineTotalRank == nil || rank < bestLineTotalRank! {
+                    bestLineTotal = choice
+                    bestLineTotalRank = rank
                 }
             }
         }
+        // Reading prices as each is only worth it when it actually adds up. When
+        // nothing does, line totals (as most receipts print) win, and the gap is
+        // left for the check screen to show.
+        if let chosen = best?.choice, chosen.convention == .unitPrice, let lineTotal = bestLineTotal,
+           (chosen.delta ?? 0) > addsUpSlack(lines) {
+            return lineTotal
+        }
         return best?.choice ?? Choice(convention: .lineTotal, includedChargeIDs: [], delta: nil)
+    }
+
+    /// Two cents per item, as the validator allows for printed rounding.
+    private static func addsUpSlack(_ lines: [ReceiptLine]) -> Decimal {
+        Decimal(string: "0.02")! * Decimal(max(lines.filter { $0.kind == .item }.count, 1))
     }
 
     /// Of two readings of the same receipt (say, from two recognisers), the one
@@ -82,13 +101,14 @@ nonisolated enum ReceiptReconciler {
     static func score(_ lines: [ReceiptLine], convention: PriceConvention, printedItemCount: Int?) -> Score {
         let parts = ReceiptTextParser.assemble(lines, convention: convention)
         let itemsSum = parts.items.reduce(Decimal.zero) { $0 + $1.total }
-        let chargesSum = parts.charges.reduce(Decimal.zero) { $0 + $1.amount }
+        let inSubtotal = parts.charges.filter(\.inSubtotal).reduce(Decimal.zero) { $0 + $1.amount }
+        let added = parts.charges.filter { !$0.inSubtotal }.reduce(Decimal.zero) { $0 + $1.amount }
         var error: Decimal?
         if let subtotal = parts.subtotal {
-            error = abs(itemsSum - subtotal)
+            error = abs(itemsSum + inSubtotal - subtotal)
         }
         if let total = parts.total {
-            error = (error ?? 0) + abs((parts.subtotal ?? itemsSum) + chargesSum - total)
+            error = (error ?? 0) + abs((parts.subtotal ?? itemsSum + inSubtotal) + added - total)
         }
         let countMismatch = printedItemCount.map { $0 != parts.items.reduce(0) { $0 + $1.qty } } ?? false
         return Score(error: error, countMismatch: countMismatch)

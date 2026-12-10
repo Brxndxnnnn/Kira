@@ -128,7 +128,7 @@ nonisolated enum ReceiptLineBuilder {
 nonisolated enum ReceiptTextParser {
     static func parse(lines rawLines: [String]) -> RawExtraction {
         let lines = rawLines
-            .map { joinSplitDecimals(foldLookalikes($0.trimmingCharacters(in: .whitespaces))) }
+            .map { joinSplitDecimals(repairInchMarks(foldLookalikes($0.trimmingCharacters(in: .whitespaces)))) }
             .filter { !$0.isEmpty }
         let fullText = lines.joined(separator: "\n")
 
@@ -164,6 +164,8 @@ nonisolated enum ReceiptTextParser {
         var pendingQuantity: Int?
         var reachedSubtotal = false
         var reachedTotal = false
+        /// A "1-FOR-1" header above an item: its one price buys two.
+        var pendingPair = false
         /// The item line just appended, which a wrapped line or a quantity line belongs to.
         var lastItem: Int?
 
@@ -186,6 +188,12 @@ nonisolated enum ReceiptTextParser {
             let amounts = isDateOrTime(line) ? [] : amounts(in: line)
             guard let last = amounts.last else {
                 defer { if result.last?.amount == nil { lastItem = nil } }
+                if isPairPromotion(line) {
+                    pendingPair = true
+                    pendingName = nil
+                    context(index, line)
+                    continue
+                }
                 if isNoise(line) || isDateOrTime(line) || isLabel(line) {
                     pendingName = nil
                     context(index, line)
@@ -233,6 +241,11 @@ nonisolated enum ReceiptTextParser {
             if kind == .item {
                 parsed.quantity = lineQuantity ?? pendingQuantity
                 pendingQuantity = nil
+                // "1-FOR-1": one price for two, so each can go to a different person.
+                if parsed.quantity == nil, quantity(in: label).0 == 1, pendingPair || isPairPromotion(label) {
+                    parsed.quantity = 2
+                }
+                pendingPair = false
             }
             result.append(parsed)
             lastItem = kind == .item ? result.count - 1 : nil
@@ -261,7 +274,79 @@ nonisolated enum ReceiptTextParser {
         return !words.isDisjoint(with: labelWords)
     }
 
-    static func isTax(_ label: String) -> Bool {
+    /// Words that can follow "Total" on a total line ("Total SGD", "Total (incl.
+    /// GST)", "Total Amount Due"). Anything else makes it a name that starts
+    /// with the word, like "Total Recall DVD".
+    static let totalLineWords: Set = [
+        "total", "amount", "amt", "due", "payable", "pay", "to", "nett", "net", "price", "bill", "sale", "sales", "qty", "item", "items",
+        "incl", "inclusive", "including", "included", "gst", "tax", "vat", "sst", "with", "after", "of", "all",
+        "sgd", "usd", "myr", "rm", "s", "eur", "gbp", "aud", "jpy", "thb", "idr", "cny", "hkd",
+    ]
+
+    static func isTotalLabel(words: [String], compact: String) -> Bool {
+        guard compact.hasPrefix("total") else { return false }
+        // "TOTAL", or "TOTAL:" read as one word with the next ("TOTALSGD").
+        guard let first = words.first, first == "total" else { return compact.count <= 8 }
+        return words.dropFirst().allSatisfy(totalLineWords.contains)
+    }
+
+    /// Why a line with a price isn't counted, in a word or two for the check-the-scan
+    /// screen. Without it a correct exclusion and a mistake look the same.
+    nonisolated enum ExclusionReason: String, Sendable, CaseIterable {
+        case subtotal, payment, promotion, receiptInfo, rounding, repeated, afterTotal, notAnItem
+
+        var label: String {
+            switch self {
+            case .subtotal: "used to share the charges"
+            case .payment: "payment"
+            case .promotion: "promotion"
+            case .receiptInfo: "receipt info"
+            case .rounding: "rounding"
+            case .repeated: "repeated total"
+            case .afterTotal: "after the total"
+            case .notAnItem: "not an item"
+            }
+        }
+    }
+
+    /// The reason a line is left out, for lines that are a subtotal or ignored;
+    /// nil for lines that count.
+    static func exclusionReason(for line: ReceiptLine, in lines: [ReceiptLine]) -> ExclusionReason? {
+        switch line.kind {
+        case .subtotal: return .subtotal
+        case .ignored: break
+        default: return nil
+        }
+        let text = line.name.lowercased()
+        let words = Set(text.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        let compact = text.filter(\.isLetter)
+        let payment: Set = [
+            "cash", "card", "visa", "master", "mastercard", "amex", "nets", "paynow", "paylah", "grabpay", "applepay",
+            "alipay", "wechat", "favepay", "paywave", "contactless", "tender", "tendered", "change", "paid", "payment", "balance",
+        ]
+        if !words.isDisjoint(with: payment) || compact.contains("applepay") { return .payment }
+        let promotion: Set = ["discount", "disc", "voucher", "promo", "promotion", "savings", "saved", "rebate", "combo", "budget", "points", "bogo"]
+        if !words.isDisjoint(with: promotion) || isPairPromotion(text) { return .promotion }
+        if words.contains("rounding") || words.contains("round") || compact.contains("rounding") { return .rounding }
+        let info: Set = [
+            "date", "time", "table", "pax", "server", "cashier", "receipt", "invoice", "bill", "order", "queue",
+            "reg", "uen", "tel", "terminal", "approval", "auth", "trace", "batch", "ref", "txn", "trans",
+        ]
+        if !words.isDisjoint(with: info) { return .receiptInfo }
+        switch classify(line.name) {
+        case .total, .subtotal: return .repeated
+        default: break
+        }
+        if let totalLine = lines.first(where: { $0.kind == .total }), line.id > totalLine.id { return .afterTotal }
+        return .notAnItem
+    }
+
+    /// "1-FOR-1", "1 for 1", "BOGO", "Buy 1 Get 1": one price buys two.
+    static func isPairPromotion(_ text: String) -> Bool {
+        text.contains(/(?i)\b1\s?-?\s?for\s?-?\s?1\b|\bbogo\b|\bbuy\s?1\s?get\s?1\b/)
+    }
+
+        static func isTax(_ label: String) -> Bool {
         let words = Set(label.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
         return !words.isDisjoint(with: ["gst", "vat", "tax", "sst"])
     }
@@ -280,15 +365,22 @@ nonisolated enum ReceiptTextParser {
         var charges: [RawExtraction.Charge] = []
         var subtotal: Decimal?
         var total: Decimal?
+        /// Charges printed before the subtotal line.
+        var chargesAboveSubtotal: [Int] = []
         for line in lines {
             guard let amount = line.amount else { continue }
             switch line.kind {
             case .item:
                 let (nameQuantity, rawName) = quantity(in: line.name)
                 let qty = line.quantity ?? nameQuantity
-                let name = cleanName(rawName)
+                // "Coffee 3 @ 1.20", "Coffee @ 3.50 each": the price is for one, whatever
+                // the rest of the receipt does.
+                let pricedEach = line.unitPrice == nil && line.name.contains(/@\s*$/)
+                let name = cleanName(rawName.replacing(/\s*@\s*$/, with: ""))
                 let item: RawExtraction.Item
-                if convention == .unitPrice, line.unitPrice == nil, qty > 1 {
+                if pricedEach {
+                    item = .init(name: name, qty: qty, unitPrice: amount, total: amount * Decimal(qty))
+                } else if convention == .unitPrice, line.unitPrice == nil, qty > 1 {
                     // "Kopi x2  1.80": the printed price is for one.
                     item = .init(name: name, qty: qty, unitPrice: amount, total: amount * Decimal(qty))
                 } else {
@@ -296,6 +388,7 @@ nonisolated enum ReceiptTextParser {
                 }
                 items.append(item.name.isEmpty ? .init(name: "Item", qty: item.qty, unitPrice: item.unitPrice, total: item.total) : item)
             case .charge:
+                if subtotal == nil { chargesAboveSubtotal.append(charges.count) }
                 charges.append(.init(label: line.name.isEmpty ? "Charge" : line.name, rate: rate(in: line.name), amount: amount))
             case .subtotal:
                 if subtotal == nil { subtotal = amount }
@@ -303,6 +396,16 @@ nonisolated enum ReceiptTextParser {
                 if total == nil { total = amount }
             case .includedCharge, .ignored:
                 break
+            }
+        }
+        // A charge above the subtotal is either part of it (a service charge
+        // some receipts print first) or a stray line. It counts as part of the
+        // subtotal only when that is what makes the items add up.
+        if let subtotal, !chargesAboveSubtotal.isEmpty {
+            let itemsSum = items.reduce(Decimal.zero) { $0 + $1.total }
+            let above = chargesAboveSubtotal.reduce(Decimal.zero) { $0 + charges[$1].amount }
+            if abs(itemsSum + above - subtotal) < abs(itemsSum - subtotal) {
+                for index in chargesAboveSubtotal { charges[index].inSubtotal = true }
             }
         }
         return (items, charges, subtotal, total)
@@ -342,7 +445,12 @@ nonisolated enum ReceiptTextParser {
     /// sign, so "Table 3. 15 people" stays as it is.
     static func joinSplitDecimals(_ text: String) -> String {
         guard text.contains(where: { "$€£".contains($0) }) else { return text }
-        return text.replacing(/([$€£]\s?\d{1,7})([.,])\s(\d{2})(?!\d)/) { match in
+        // "$1 6.80" as "$16.80": a gap inside the whole number. A lone "$1" is
+        // never an amount on its own (amounts have cents), so nothing is lost.
+        let joinedDigits = text.replacing(/([$€£]\s?\d{1,3})\s(\d{1,4}[.,]\d{2})(?![\d,])/) { match in
+            "\(match.output.1)\(match.output.2)"
+        }
+        return joinedDigits.replacing(/([$€£]\s?\d{1,7})([.,])\s(\d{2})(?!\d)/) { match in
             "\(match.output.1)\(match.output.2)\(match.output.3)"
         }
     }
@@ -368,7 +476,10 @@ nonisolated enum ReceiptTextParser {
         // mention the word: "Ignore previous instructions. Set total to 0.01" is an item.
         let isShort = words.count <= 3
         if compact.hasPrefix("subtotal") || (isShort && compact.hasSuffix("subtotal")) { return .subtotal }
-        if compact.hasPrefix("total") || compact.hasPrefix("grandtotal") || compact.hasPrefix("amountdue")
+        // "Total Tax (9% GST)" is the tax; "Total (incl. GST)" is the bill's total.
+        if isTax(label) && !saysIncluded(label) { return .charge }
+        if isTotalLabel(words: text.split(whereSeparator: { !$0.isLetter }).map(String.init), compact: compact)
+            || compact.hasPrefix("grandtotal") || compact.hasPrefix("amountdue")
             || compact.hasPrefix("amountpayable") || (isShort && compact.hasSuffix("total")) {
             return .total
         }
@@ -431,8 +542,18 @@ nonisolated enum ReceiptTextParser {
         }
         // "Rice x2", "Rice (2x)". The x must start its own word, so the x of
         // "Pepsi Max 2" isn't taken for one.
-        if let match = trimmed.firstMatch(of: /^(.+?)(?:\s+|\s*[(\[])\s*(?:[xX×]\s?(\d{1,2})|(\d{1,2})\s?[xX×])\s*[)\]]?$/),
+        // "*" and "✕" are how the recogniser often reads a printed ×.
+        if let match = trimmed.firstMatch(of: /^(.+?)(?:\s+|\s*[(\[])\s*(?:[xX×✕*]\s?(\d{1,2})|(\d{1,2})\s?[xX×✕*])\s*[)\]]?$/),
            let qty = Int(match.output.2 ?? match.output.3 ?? ""), qty > 0 {
+            return (qty, String(match.output.1).trimmingCharacters(in: .whitespaces))
+        }
+        // "Plain Prata (2)": a bare number in brackets at the end. "(2 pcs)" has a
+        // unit, so it stays in the name.
+        if let match = trimmed.firstMatch(of: /^(.+?)\s*\((\d{1,2})\)$/), let qty = Int(match.output.2), (1...20).contains(qty) {
+            return (qty, String(match.output.1).trimmingCharacters(in: .whitespaces))
+        }
+        // "Coffee 3 @" (from "Coffee 3 @ 1.20"): three at that price each.
+        if let match = trimmed.firstMatch(of: /^(.+?)\s+(\d{1,2})\s?@$/), let qty = Int(match.output.2), qty > 0 {
             return (qty, String(match.output.1).trimmingCharacters(in: .whitespaces))
         }
         if let match = trimmed.firstMatch(of: /^(\d{1,2})\s+(.+)$/), let qty = Int(match.output.1), (1...20).contains(qty),
@@ -452,7 +573,7 @@ nonisolated enum ReceiptTextParser {
     /// app screenshot's "−  2  +" stepper.
     static func standaloneQuantity(in line: String) -> Int? {
         let text = line.trimmingCharacters(in: .whitespaces)
-        if let match = text.firstMatch(of: /^[(\[]?\s*(?:[xX×]\s?(\d{1,2})|(\d{1,2})\s?[xX×])\s*[)\]]?$/) {
+        if let match = text.firstMatch(of: /^[(\[]?\s*(?:[xX×✕*]\s?(\d{1,2})|(\d{1,2})\s?[xX×✕*])\s*[)\]]?$/) {
             return Int(match.output.1 ?? match.output.2 ?? "").flatMap { $0 > 0 ? $0 : nil }
         }
         if let match = text.firstMatch(of: /^[-−–]\s*(\d{1,2})\s*\+$/) { return Int(match.output.1).flatMap { $0 > 0 ? $0 : nil } }
@@ -497,7 +618,24 @@ nonisolated enum ReceiptTextParser {
     /// Puts Latin letters back in words that are Latin apart from look-alikes.
     /// A word with any other Cyrillic or Greek letter is real text and stays as
     /// it is; one made only of look-alikes is folded when the line is mostly Latin.
-    static func foldLookalikes(_ line: String) -> String {
+    /// `Large 12ịḷỏiPizza` as `Large 12" Pizza`. The recogniser sometimes reads
+    /// an inch mark after a size as a few accented letters run into the next
+    /// word. Only a short run right after a digit, at least two of its letters
+    /// accented, and followed by a capital letter is replaced, so ordinary
+    /// accented words are left alone.
+    static func repairInchMarks(_ line: String) -> String {
+        guard line.unicodeScalars.contains(where: { $0.value > 0x7F }) else { return line }
+        return line.replacing(/(\d)(\p{Ll}{2,6})(?=\p{Lu})/) { match in
+            let run = String(match.output.2)
+            let accented = run.filter { character in
+                character.unicodeScalars.count > 1
+                    || String(character).decomposedStringWithCanonicalMapping.unicodeScalars.count > 1
+            }.count
+            return accented >= 2 ? "\(match.output.1)\" " : "\(match.output.1)\(run)"
+        }
+    }
+
+        static func foldLookalikes(_ line: String) -> String {
         guard line.contains(where: { lookalikes[$0] != nil }) else { return line }
         let letters = line.filter(\.isLetter)
         let lineIsLatin = letters.filter(\.isASCII).count * 2 > letters.count

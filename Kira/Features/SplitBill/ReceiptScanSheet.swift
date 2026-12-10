@@ -8,6 +8,9 @@ import VisionKit
 struct ReceiptScanSheet: View {
     /// The payment's currency, used unless the receipt printed a currency code.
     let currencyCode: String
+    /// What was actually paid, which the split shares out. The receipt's total
+    /// is checked against it.
+    var paidAmount: Decimal? = nil
     var scanner = ReceiptScanner()
     var onRead: (RawExtraction) -> Void
 
@@ -109,6 +112,7 @@ struct ReceiptScanSheet: View {
             .navigationDestination(item: $draft) { draft in
                 ReceiptReviewView(
                     extraction: draft.extraction, image: draft.image, paymentCurrency: currencyCode,
+                    paidAmount: paidAmount,
                     onUse: finish,
                     onEnterManually: { dismiss() }
                 )

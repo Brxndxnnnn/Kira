@@ -18,6 +18,9 @@ nonisolated struct RawExtraction: Equatable, Sendable {
         /// 0...1, e.g. 0.09 for "GST 9%". Nil when only the amount was printed.
         var rate: Decimal?
         var amount: Decimal
+        /// Printed above the subtotal and already counted in it ("Service Charge
+        /// 2.90" then "Subtotal 31.90"), so it isn't added on again.
+        var inSubtotal = false
     }
 
     var merchant: String?
@@ -47,7 +50,19 @@ nonisolated struct RawExtraction: Equatable, Sendable {
     /// check against.
     var reconciliationDelta: Decimal?
 
-    /// Rebuilds items, charges, subtotal and total from `lines` after the user
+    /// The part of the subtotal that is items: the printed subtotal less any
+    /// charges already counted in it. Tax and charges are shared in proportion
+    /// to this. Nil when no subtotal was printed.
+    var itemsSubtotal: Decimal? {
+        subtotal.map { $0 - charges.filter(\.inSubtotal).reduce(Decimal.zero) { $0 + $1.amount } }
+    }
+
+    /// Charges added on top of the subtotal to make the total.
+    var chargesAfterSubtotal: Decimal {
+        charges.filter { !$0.inSubtotal }.reduce(Decimal.zero) { $0 + $1.amount }
+    }
+
+        /// Rebuilds items, charges, subtotal and total from `lines` after the user
     /// has changed what some lines are.
     mutating func reassemble() {
         guard !lines.isEmpty else { return }

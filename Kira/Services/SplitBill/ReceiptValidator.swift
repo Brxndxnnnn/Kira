@@ -13,6 +13,7 @@ nonisolated struct ReceiptWarning: Hashable, Sendable {
         case noItems = "no_items"
         case itemExceedsTotal = "item_exceeds_total"
         case itemCountMismatch = "item_count_mismatch"
+        case lineMathMismatch = "line_math_mismatch"
         // Bounds: the figures can't be right. Must be fixed before the bill is ready.
         case negativeValue = "negative_value"
         case totalAboveCeiling = "total_above_ceiling"
@@ -39,6 +40,7 @@ nonisolated struct ReceiptWarning: Hashable, Sendable {
             case .noItems: "No items were found. Add them by hand."
             case .itemExceedsTotal: "An item costs more than the whole bill."
             case .itemCountMismatch: "The receipt prints a different number of items from the ones found."
+            case .lineMathMismatch: "An item's quantity times its price isn't its line total. Check it against the receipt."
             case .negativeValue: "A price is negative. Discounts aren't supported yet, so fix or remove it."
             case .totalAboveCeiling: "The total is unrealistically large."
             case .rateOutOfRange: "A charge has a rate outside 0–100%."
@@ -81,6 +83,7 @@ nonisolated enum ReceiptValidator {
         let minor = Money.minorUnit(for: currency)
         let items = extraction.items
         let chargesSum = extraction.charges.reduce(Decimal.zero) { $0 + $1.amount }
+        let chargesAfterSubtotal = extraction.chargesAfterSubtotal
         let itemsSum = items.reduce(Decimal.zero) { $0 + $1.total }
 
         // Bounds.
@@ -116,16 +119,17 @@ nonisolated enum ReceiptValidator {
         if extraction.total == nil { flag(.missingTotal, "") }
 
         // Arithmetic, with two minor units of slack per item for printed rounding.
-        if let subtotal = extraction.subtotal, subtotal != 0, !items.isEmpty {
-            let gap = abs(itemsSum - subtotal)
+        if let subtotal = extraction.subtotal, subtotal != 0, !items.isEmpty, let itemsSubtotal = extraction.itemsSubtotal {
+            // Charges printed above the subtotal and counted in it aren't items.
+            let gap = abs(itemsSum - itemsSubtotal)
             if gap > minor * 2 * Decimal(items.count) {
                 flag(.itemsSumMismatch, "items \(itemsSum) vs subtotal \(subtotal)")
             }
         }
         if let subtotal = extraction.subtotal, subtotal != 0, let total = extraction.total {
-            let gap = abs(subtotal + chargesSum - total)
+            let gap = abs(subtotal + chargesAfterSubtotal - total)
             if gap > minor * 2 {
-                flag(.totalMismatch, "subtotal \(subtotal) + charges \(chargesSum) vs total \(total)")
+                flag(.totalMismatch, "subtotal \(subtotal) + charges \(chargesAfterSubtotal) vs total \(total)")
             }
         }
         if (extraction.subtotal == nil || extraction.subtotal == 0), !items.isEmpty, let total = extraction.total {
@@ -134,7 +138,15 @@ nonisolated enum ReceiptValidator {
                 flag(.totalMismatch, "items \(itemsSum) + charges \(chargesSum) vs total \(total)")
             }
         }
-        if let printed = extraction.printedItemCount, !items.isEmpty {
+        // "2 x 3.50  7.50": both prices printed, and they disagree.
+        let lineMath = items.indices.filter { index in
+            guard let unit = items[index].unitPrice, items[index].qty > 1 else { return false }
+            return abs(unit * Decimal(items[index].qty) - items[index].total) > minor
+        }
+        if !lineMath.isEmpty {
+            flag(.lineMathMismatch, "items \(lineMath.map { $0 + 1 })")
+        }
+                if let printed = extraction.printedItemCount, !items.isEmpty {
             let found = items.reduce(0) { $0 + $1.qty }
             if printed != found { flag(.itemCountMismatch, "printed \(printed) vs found \(found)") }
         }
