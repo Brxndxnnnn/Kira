@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Check-the-scan: every line Kira read, beside the photo, before anything is
-/// saved. Tap a line to include or leave it out; use its label to say what it is.
+/// Check-the-scan: what Kira read, beside the photo, before anything is saved.
+/// The items come first, then the charges and total with whether they add up.
+/// Every other line is folded away with the reason it isn't counted, and opens
+/// by itself when the figures don't add up, since a hidden line is usually why.
 struct ReceiptReviewView: View {
     @State var extraction: RawExtraction
     let image: Data
@@ -11,38 +13,54 @@ struct ReceiptReviewView: View {
     var manualTitle = "Type the Amounts Instead"
     /// Splitting needs items; logging a payment can go on a total alone.
     var needsItems = true
+    /// What was actually paid. The split shares this out, so a receipt total
+    /// that differs is spelled out here.
+    var paidAmount: Decimal? = nil
     var onUse: (RawExtraction) -> Void
     var onEnterManually: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isShowingPhoto = false
+    /// Opened by the user. Starts shut on every scan; a mismatch opens it anyway.
+    @State private var isFoldOpen = false
 
     private var currency: String {
         extraction.currencyIsExplicit ? (extraction.currency ?? paymentCurrency) : paymentCurrency
     }
 
+    private var layout: ReceiptReviewLayout { ReceiptReviewLayout(extraction, currency: currency) }
+
     private var warnings: [ReceiptWarning] {
-        ReceiptValidator.validate(extraction.sanitized(), currency: currency, paidCurrency: paymentCurrency)
+        ReceiptValidator.validate(
+            extraction.sanitized(), currency: currency,
+            // Only comparable in the same currency.
+            paidAmount: currency == paymentCurrency ? paidAmount : nil,
+            paidCurrency: paymentCurrency
+        )
             .filter { $0.code != .missingSubtotal || extraction.items.isEmpty == false }
     }
 
+    /// Warnings the add-up check under the total doesn't already explain.
+    private var otherWarnings: [ReceiptWarning] {
+        let explained: Set<ReceiptWarning.Code> = [.itemsSumMismatch, .totalMismatch, .missingTotal, .noItems]
+        return warnings.filter { !explained.contains($0.code) }
+    }
+
+    private var motion: Animation { reduceMotion ? .easeInOut(duration: 0.2) : Theme.Motion.snappy }
+
     var body: some View {
-        List {
-            Section {
-                photo
-            }
-
-            Section {
-                summary
-            }
-
-            Section {
-                ForEach($extraction.lines) { $line in
-                    row(for: $line)
+        let layout = layout
+        let foldShown = isFoldOpen || layout.startsOpen
+        ScrollViewReader { proxy in
+            List {
+                Section {
+                    photo
                 }
-            } header: {
-                Text("What Kira read")
-            } footer: {
-                Text("Tap a line to include it or leave it out. Use the label on the right to say what it is, for example Total or Tax / charge. Next you'll tap who had each item.")
+                itemsSection(layout)
+                chargesSection(layout, proxy: proxy)
+                if layout.hasFoldedLines {
+                    foldSection(layout, shown: foldShown)
+                }
             }
         }
         .navigationTitle("Check the Scan")
@@ -109,105 +127,210 @@ struct ReceiptReviewView: View {
         }
     }
 
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack {
-                Text("\(extraction.items.count) \(extraction.items.count == 1 ? "item" : "items")")
-                    .font(.headline)
-                Spacer()
-                Text(Self.currencyName(currency))
-                    .font(.caption)
+    /// The only lines people share out.
+    private func itemsSection(_ layout: ReceiptReviewLayout) -> some View {
+        Section {
+            if layout.noItemsFound {
+                Text("Kira couldn't tell which lines are items. Tap the ones that are in the list below.")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            figure("Items add up to", extraction.items.reduce(Decimal.zero) { $0 + $1.total })
-            figure("Subtotal", extraction.subtotal)
-            ForEach(Array(extraction.charges.enumerated()), id: \.offset) { _, charge in
-                figure(charge.label, charge.amount, verbatim: true)
+            ForEach(layout.items) { line in
+                row(line, tapTo: .ignored, note: nil)
             }
-            figure("Total", extraction.total, bold: true)
-            if addsUp {
-                Label("The figures add up.", systemImage: "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.green)
+        } header: {
+            HStack {
+                Text("\(layout.items.count) \(layout.items.count == 1 ? "Item" : "Items")")
+                Spacer()
+                Text(Self.currencyName(currency))
             }
-            ForEach(warnings, id: \.self) { warning in
-                Label(warning.code.message, systemImage: warning.code.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+        } footer: {
+            if !layout.noItemsFound {
+                Text("Tap an item to leave it out. Next you'll tap who had each one.")
+            }
+        }
+    }
+
+    /// Charges, the total, and whether they add up, updated as lines change.
+    private func chargesSection(_ layout: ReceiptReviewLayout, proxy: ScrollViewProxy) -> some View {
+        Section {
+            ForEach(layout.charges) { line in
+                row(line, tapTo: .ignored, note: line.kind == .includedCharge ? "already in the prices" : nil)
+            }
+            if let total = layout.total {
+                row(total, tapTo: .ignored, note: nil, bold: true)
+            } else {
+                HStack {
+                    Text("Total")
+                    Spacer()
+                    Text("Not found").foregroundStyle(.secondary)
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+            check(layout.check, proxy: proxy)
+            ForEach(otherWarnings, id: \.self) { warning in
+                Label(message(for: warning), systemImage: warning.code.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(warning.code.isError ? .red : .orange)
             }
+        } header: {
+            Text("Charges and Total")
         }
     }
 
-    /// Items match the subtotal and the charges make the total, with nothing to warn about.
-    private var addsUp: Bool {
-        extraction.total != nil && !extraction.items.isEmpty && warnings.isEmpty
-    }
-
-    private func figure(_ label: String, _ value: Decimal?, bold: Bool = false, verbatim: Bool = false) -> some View {
-        HStack {
-            if verbatim { Text(verbatim: label) } else { Text(label) }
-            Spacer()
-            Text(value.map { Money.format($0, currency: currency) } ?? "Not found")
-                .monospacedDigit()
-                .foregroundStyle(value == nil ? .secondary : .primary)
-        }
-        .font(bold ? .subheadline.weight(.semibold) : .subheadline)
-    }
-
-    @ViewBuilder private func row(for line: Binding<ReceiptLine>) -> some View {
-        let value = line.wrappedValue
-        if let amount = value.amount {
-            HStack(spacing: Theme.Spacing.m) {
-                Button {
-                    line.wrappedValue.kind = value.kind == .ignored ? .item : .ignored
-                    extraction.reassemble()
-                } label: {
-                    HStack(spacing: Theme.Spacing.m) {
-                        Image(systemName: symbol(for: value.kind))
-                            .font(.title3)
-                            .foregroundStyle(value.kind == .ignored ? Color.secondary : Color.accentColor)
-                            .accessibilityHidden(true)
-                        Text(verbatim: value.text)
-                            .font(.subheadline)
-                            .strikethrough(value.kind == .ignored)
-                            .foregroundStyle(value.kind == .ignored ? .secondary : .primary)
-                            .multilineTextAlignment(.leading)
-                        Spacer(minLength: Theme.Spacing.s)
-                        Text(Money.format(amount, currency: currency))
-                            .font(.subheadline.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(value.kind == .ignored ? .secondary : .primary)
-                    }
-                    .contentShape(.rect)
+    @ViewBuilder private func check(_ check: ReceiptReviewLayout.Check, proxy: ScrollViewProxy) -> some View {
+        switch check {
+        case .matches:
+            Label("Matches the receipt", systemImage: "checkmark.circle.fill")
+                .font(.caption)
+                .foregroundStyle(.green)
+        case let .mismatch(counted, printed):
+            let gap = Money.format(abs(printed - counted), currency: currency)
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                Label(
+                    "Items and charges come to \(Money.format(counted, currency: currency)), but the receipt says \(Money.format(printed, currency: currency)): \(gap) \(counted < printed ? "missing" : "too much").",
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .foregroundStyle(.orange)
+                Button("Review Lines") {
+                    withAnimation(motion) { proxy.scrollTo(Self.foldID, anchor: .top) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(value.text)
-                .accessibilityValue(value.kind.label)
-                .accessibilityHint(value.kind == .ignored ? "Includes this line as an item" : "Leaves this line out")
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderless)
+            }
+            .font(.caption)
+        case .noTotal:
+            Label("Kira couldn't read the receipt's total. Check the lines below.", systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
+    }
 
-                Menu {
-                    Picker("This line is", selection: Binding(
-                        get: { line.wrappedValue.kind },
-                        set: { line.wrappedValue.kind = $0; extraction.reassemble() }
-                    )) {
-                        ForEach(ReceiptLine.Kind.allCases, id: \.self) { kind in
-                            Text(kind.label).tag(kind)
+    private static let foldID = "notCounted"
+
+    /// Everything not counted, folded into one row that says how many.
+    private func foldSection(_ layout: ReceiptReviewLayout, shown: Bool) -> some View {
+        Section {
+            Button {
+                withAnimation(motion) { isFoldOpen.toggle() }
+            } label: {
+                HStack(spacing: Theme.Spacing.m) {
+                    Image(systemName: shown ? "chevron.up" : "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(layout.foldedTitle)
+                        .font(.subheadline)
+                    Spacer()
+                }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            // Kept open while the figures don't add up, so the likely cause stays in view.
+            .disabled(layout.startsOpen)
+            .accessibilityLabel(layout.foldedTitle)
+            .accessibilityValue(shown ? "Expanded" : "Collapsed")
+            .accessibilityHint(layout.startsOpen ? "Stays open until the figures add up" : (shown ? "Double tap to collapse" : "Double tap to expand"))
+            .id(Self.foldID)
+
+            if shown {
+                ForEach(layout.excluded) { excluded in
+                    row(excluded.line, tapTo: .item, note: excluded.reason.label, muted: true)
+                }
+                ForEach(layout.otherText) { line in
+                    // Lines without a price are shown for context only.
+                    Text(verbatim: line.text)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        } footer: {
+            if shown {
+                Text("Tap a line to count it as an item, or use its label to say what it is.")
+            }
+        }
+    }
+
+    /// A warning in words, with the actual amounts where they help.
+    private func message(for warning: ReceiptWarning) -> String {
+        if warning.code == .paymentMismatch, let total = extraction.total, let paidAmount {
+            let paid = Money.format(paidAmount, currency: currency)
+            return "The receipt says \(Money.format(total, currency: currency)), but you paid \(paid). The split will share out the \(paid) you paid."
+        }
+        return warning.code.message
+    }
+
+    /// Sets what a line is. A receipt has one subtotal and one total, so choosing
+    /// either for a line leaves out the line that had it before.
+    private func setKind(_ kind: ReceiptLine.Kind, for id: Int) {
+        withAnimation(motion) {
+            if kind == .total || kind == .subtotal {
+                for index in extraction.lines.indices where extraction.lines[index].kind == kind && extraction.lines[index].id != id {
+                    extraction.lines[index].kind = .ignored
+                }
+            }
+            if let index = extraction.lines.firstIndex(where: { $0.id == id }) {
+                extraction.lines[index].kind = kind
+            }
+            extraction.reassemble()
+        }
+    }
+
+    /// One priced line. Tapping it moves it (`tapTo`: out of the items, or into
+    /// them); the label on the right says what it is. `note` says why a line
+    /// isn't counted, or that a tax is already in the prices.
+    private func row(_ line: ReceiptLine, tapTo: ReceiptLine.Kind, note: String?, bold: Bool = false, muted: Bool = false) -> some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Button {
+                setKind(tapTo, for: line.id)
+            } label: {
+                HStack(spacing: Theme.Spacing.m) {
+                    Image(systemName: symbol(for: line.kind))
+                        .font(.title3)
+                        .foregroundStyle(muted ? Color.secondary : Color.accentColor)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: line.text)
+                            .font(bold ? .subheadline.weight(.semibold) : .subheadline)
+                            .foregroundStyle(muted ? .secondary : .primary)
+                            .multilineTextAlignment(.leading)
+                        if let note {
+                            Text(note)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
-                } label: {
-                    Text(value.kind.label)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.kiraFill, in: .capsule)
+                    Spacer(minLength: Theme.Spacing.s)
+                    Text(Money.format(line.amount ?? 0, currency: currency))
+                        .font(bold ? .subheadline.weight(.semibold) : .subheadline.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(muted ? .secondary : .primary)
                 }
-                .accessibilityLabel("What this line is: \(value.kind.label)")
+                .contentShape(.rect)
             }
-        } else {
-            // Lines without a price are shown for context only.
-            Text(verbatim: value.text)
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+            .buttonStyle(.plain)
+            .accessibilityLabel(line.text)
+            .accessibilityValue(note.map { "\(line.kind.label), \($0)" } ?? line.kind.label)
+            .accessibilityHint(tapTo == .item ? "Counts this line as an item" : "Leaves this line out")
+
+            Menu {
+                Picker("This line is", selection: Binding(
+                    get: { line.kind },
+                    set: { setKind($0, for: line.id) }
+                )) {
+                    ForEach(ReceiptLine.Kind.allCases, id: \.self) { kind in
+                        Text(kind.label).tag(kind)
+                    }
+                }
+            } label: {
+                Text(line.kind.label)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.kiraFill, in: .capsule)
+            }
+            .accessibilityLabel("What this line is: \(line.kind.label)")
         }
     }
 

@@ -38,6 +38,8 @@ final class AppRouter {
     var receiptDraft: ExpenseDraft?
     var isShowingSetup = false
     var isShowingOnboarding = false
+    /// The payment just deleted, while the Undo bar offers it back.
+    var recentlyDeleted: DeletedExpense?
     /// Navigation stacks, owned here so other screens can deep-link into them.
     var homePath: [Expense] = []
     var transactionsPath: [Expense] = []
@@ -115,6 +117,8 @@ struct RootView: View {
                 Color.clear
             }
         }
+        // Above the floating tab bar.
+        .undoDeleteBar(bottomPadding: 84)
         .environment(router)
         .sheet(isPresented: $router.isAddingExpense) {
             ExpenseEditorSheet()

@@ -12,6 +12,9 @@ struct ReceiptScanSheet: View {
     var purpose: Purpose = .splitBill
     /// Called when the user chooses to type it instead, just before the sheet closes.
     var onEnterManually: (() -> Void)? = nil
+    /// What was actually paid, which the split shares out. The receipt's total
+    /// is checked against it.
+    var paidAmount: Decimal? = nil
     var scanner = ReceiptScanner()
     var onRead: (RawExtraction) -> Void
 
@@ -123,6 +126,7 @@ struct ReceiptScanSheet: View {
                     useTitle: purpose == .splitBill ? "Use These Items" : "Use This Receipt",
                     manualTitle: purpose == .splitBill ? "Type the Amounts Instead" : "Type It In Instead",
                     needsItems: purpose == .splitBill,
+                    paidAmount: paidAmount,
                     onUse: finish,
                     onEnterManually: {
                         onEnterManually?()

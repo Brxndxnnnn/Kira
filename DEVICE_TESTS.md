@@ -37,11 +37,13 @@ Verified in the Simulator already: build, unit tests, and a visual check of Home
 
 ### Transactions
 
-- [ ] Swipe left deletes with a haptic; swipe right opens the category picker and the row updates.
+- [ ] Swipe left deletes with a haptic and shows "Deleted … · Undo" above the tab bar for five seconds; Undo brings the payment back with its category, card, note and split; swipe right opens the category picker and the row updates.
+- [ ] Undo after deleting a split bill: the shares, who paid in cash and the linked paybacks are back. Undo after deleting a payback: the share it paid is marked paid again.
+- [ ] Deleting in Review shows the Undo bar inside Review.
 - [ ] Search finds by merchant, category, note and amount.
 - [ ] Filter menu: category, card, needs-review; active filters show as removable chips.
 - [ ] Tapping a row zooms into the detail screen and back (matched transition).
-- [ ] Detail: change category, Edit (amount, merchant, date, note), Delete with confirmation.
+- [ ] Detail: change category, Edit (amount, merchant, date, note), Delete with confirmation, then the Undo bar on the list.
 
 ### Accessibility and appearance
 
