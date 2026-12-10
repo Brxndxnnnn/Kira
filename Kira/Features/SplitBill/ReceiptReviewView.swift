@@ -7,6 +7,10 @@ struct ReceiptReviewView: View {
     let image: Data
     /// The payment's currency, used unless the receipt printed a currency code.
     let paymentCurrency: String
+    var useTitle = "Use These Items"
+    var manualTitle = "Type the Amounts Instead"
+    /// Splitting needs items; logging a payment can go on a total alone.
+    var needsItems = true
     var onUse: (RawExtraction) -> Void
     var onEnterManually: () -> Void
 
@@ -45,7 +49,7 @@ struct ReceiptReviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: Theme.Spacing.s) {
-                Button("Use These Items", systemImage: "checkmark") {
+                Button(useTitle, systemImage: "checkmark") {
                     var confirmed = extraction
                     // The user has now seen the currency; keep it if the receipt printed one.
                     confirmed.currency = currency
@@ -53,8 +57,9 @@ struct ReceiptReviewView: View {
                 }
                 .buttonStyle(KiraProminentButtonStyle())
                 // Errors (a negative price, a rate out of range…) must be fixed first.
-                .disabled(extraction.items.isEmpty || warnings.contains { $0.code.isError })
-                Button("Type the Amounts Instead", action: onEnterManually)
+                .disabled((needsItems ? extraction.items.isEmpty : extraction.total == nil && extraction.items.isEmpty)
+                          || warnings.contains { $0.code.isError })
+                Button(manualTitle, action: onEnterManually)
                     .font(.footnote)
             }
             .padding(.horizontal, Theme.Spacing.l)

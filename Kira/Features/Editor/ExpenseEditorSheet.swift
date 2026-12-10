@@ -29,8 +29,12 @@ struct ExpenseEditorSheet: View {
 
     private enum Field { case amount, merchant, note }
 
-    init(editing: Expense? = nil, position: String? = nil, hasNext: Bool = false, onSaved: (() -> Void)? = nil) {
-        let model = ExpenseEditorViewModel(editing: editing)
+    /// Whether the form started from a draft, whose category is guessed once it opens.
+    private let fromDraft: Bool
+
+    init(editing: Expense? = nil, draft: ExpenseDraft? = nil, position: String? = nil, hasNext: Bool = false, onSaved: (() -> Void)? = nil) {
+        let model = ExpenseEditorViewModel(editing: editing, draft: draft)
+        fromDraft = editing == nil && draft != nil
         _model = State(initialValue: model)
         _amountText = State(initialValue: model.entry.text)
         self.position = position
@@ -86,6 +90,15 @@ struct ExpenseEditorSheet: View {
         }
         .presentationDragIndicator(.visible)
         .onAppear {
+            if fromDraft {
+                // From a receipt: guess the category from the shop, as for a captured
+                // payment, and leave the keyboard down so every field can be checked.
+                if model.category == nil, !model.merchant.isEmpty {
+                    model.category = try? Categorizer.category(for: model.merchant, in: context)
+                }
+                if model.entry.value == 0 { focusedField = .amount }
+                return
+            }
             // A new expense starts with its amount, and so does a transfer that only
             // lacks one; any other edit waits for a tap.
             if !model.isEditing || awaiting != nil { focusedField = .amount }

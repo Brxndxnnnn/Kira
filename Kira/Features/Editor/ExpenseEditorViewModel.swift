@@ -14,15 +14,18 @@ final class ExpenseEditorViewModel {
     let editing: Expense?
     let currencyCode: String
 
-    init(editing: Expense? = nil) {
+    /// `draft` fills in a new expense (a scanned cash receipt); it's ignored when editing.
+    init(editing: Expense? = nil, draft: ExpenseDraft? = nil) {
+        let draft = editing == nil ? draft : nil
         self.editing = editing
-        self.entry = editing.map { AmountEntry(amount: $0.amount) } ?? AmountEntry()
-        self.merchant = editing?.merchant ?? ""
+        self.entry = editing.map { AmountEntry(amount: $0.amount) } ?? draft?.amount.map { AmountEntry(amount: $0) } ?? AmountEntry()
+        self.merchant = editing?.merchant ?? draft?.merchant ?? ""
         self.category = editing?.category
+        // A new expense has no card: "Cash or other".
         self.card = editing?.card
-        self.date = editing?.date ?? .now
-        self.note = editing?.note ?? ""
-        self.currencyCode = editing?.currencyCode ?? Money.homeCurrency
+        self.date = editing?.date ?? draft?.date ?? .now
+        self.note = editing?.note ?? draft?.note ?? ""
+        self.currencyCode = editing?.currencyCode ?? draft?.currencyCode ?? Money.homeCurrency
     }
 
     var isEditing: Bool { editing != nil }

@@ -8,8 +8,17 @@ import VisionKit
 struct ReceiptScanSheet: View {
     /// The payment's currency, used unless the receipt printed a currency code.
     let currencyCode: String
+    /// Splitting a bill needs the items; logging a cash payment needs only the total.
+    var purpose: Purpose = .splitBill
+    /// Called when the user chooses to type it instead, just before the sheet closes.
+    var onEnterManually: (() -> Void)? = nil
     var scanner = ReceiptScanner()
     var onRead: (RawExtraction) -> Void
+
+    enum Purpose {
+        case splitBill
+        case logPayment
+    }
 
     @Environment(\.dismiss) private var dismiss
 
@@ -42,7 +51,9 @@ struct ReceiptScanSheet: View {
                             .accessibilityHidden(true)
                         Text("Scan the receipt")
                             .font(.title2.weight(.semibold))
-                        Text("Kira reads the items on your iPhone, then you tap who had each one. The photo isn't saved or sent anywhere.")
+                        Text(purpose == .splitBill
+                             ? "Kira reads the items on your iPhone, then you tap who had each one. The photo isn't saved or sent anywhere."
+                             : "Paid in cash? Kira reads the shop, date and total on your iPhone, and you check them before the payment is added. The photo isn't saved or sent anywhere.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -109,8 +120,14 @@ struct ReceiptScanSheet: View {
             .navigationDestination(item: $draft) { draft in
                 ReceiptReviewView(
                     extraction: draft.extraction, image: draft.image, paymentCurrency: currencyCode,
+                    useTitle: purpose == .splitBill ? "Use These Items" : "Use This Receipt",
+                    manualTitle: purpose == .splitBill ? "Type the Amounts Instead" : "Type It In Instead",
+                    needsItems: purpose == .splitBill,
                     onUse: finish,
-                    onEnterManually: { dismiss() }
+                    onEnterManually: {
+                        onEnterManually?()
+                        dismiss()
+                    }
                 )
             }
             .interactiveDismissDisabled(isReading || draft != nil)
@@ -138,7 +155,18 @@ struct ReceiptScanSheet: View {
     }
 
     private func finish(_ extraction: RawExtraction) {
-        guard !extraction.sanitized().items.isEmpty else {
+        let clean = extraction.sanitized()
+        if purpose == .logPayment {
+            guard clean.total != nil || !clean.items.isEmpty else {
+                problem = "Kira couldn't find a total on that receipt. Try a sharper photo, or type it in instead."
+                draft = nil
+                return
+            }
+            onRead(extraction)
+            dismiss()
+            return
+        }
+        guard !clean.items.isEmpty else {
             problem = "Kira didn't find any items with prices on that receipt. Try a sharper photo, or type the amounts instead."
             draft = nil
             return

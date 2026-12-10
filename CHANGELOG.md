@@ -6,6 +6,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- Paid in cash? The round camera button beside the tab bar scans a receipt and fills in a new payment from it: the shop, the total, the date and time printed, Cash as how it was paid, a category guessed from the shop, and the items in the note. Check it and tap Add Expense; nothing is saved until then. "Type It In Instead" opens a blank one.
 - Back up and restore. Settings → Back Up Data saves everything (payments, categories, cards, merchant rules and split bills) in one file to keep in Files or iCloud Drive. Restore from Backup brings it back on a new iPhone or after reinstalling, replacing what's there once you confirm. Kira has no account, so this is how your data moves with you.
 - Scan a receipt to split a bill item by item. Kira reads it on the iPhone (camera or photo), shows what it read beside the photo to check, and keeps the reading whose items, tax and total add up. Then tap who had each item; an item with a quantity can be split into pieces. The photo is never saved.
 - Spend rings on Home: a ring for each day fills against your usual day, coloured by category. Tap a day to see its spending and payments; open the month to see every day.
@@ -35,6 +36,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Changed
 
+- Amounts with cents keep both digits when a payment is edited ("10.90", not "10.9").
 - Kira's app identifier is now `sg.kiraapp.Kira`, signed by the Kira developer team. iOS treats it as a different app from earlier test builds: back up in Settings first, then delete the old app, install the new one and restore. Kira Auto Track needs adding again.
 - Home is laid out around one card: this month's spending ("Spent this month"), a week of spend rings (each day's spending by category, against your usual day) and today's total. Tap a day to see that day, and the whole of Home follows it; tap the month to see every day's ring. Things to check comes straight after. Spending by category and by what paid (card, account, PayLah! or cash) is one card with a Category / Paid With switch, as ranked bars instead of a donut.
 - Home's recent payments show the time for today and "Yesterday" for yesterday, without the card name, so the line isn't cut off.

@@ -5,6 +5,9 @@ enum AppTab: Hashable {
     case home
     case transactions
     case settings
+    /// Not a screen: the round camera button beside the tabs, which opens the
+    /// receipt scanner over whatever tab is showing.
+    case scanReceipt
 }
 
 /// Screens reachable from Settings.
@@ -25,6 +28,14 @@ final class AppRouter {
     var isSortingTransfers = false
     /// Set by Review's Continue, so the transfers open once Review has gone.
     var sortsTransfersAfterReview = false
+    /// The receipt scanner, opened from the tab bar to log a cash payment.
+    var isScanningReceipt = false
+    /// A scanned receipt waiting to open as a new expense once the scanner has gone.
+    var scannedReceipt: ExpenseDraft?
+    /// The scanner's "Type It In Instead": a blank new expense once it has gone.
+    var addsExpenseAfterScan = false
+    /// The new expense filled in from a scanned receipt, being checked.
+    var receiptDraft: ExpenseDraft?
     var isShowingSetup = false
     var isShowingOnboarding = false
     /// Navigation stacks, owned here so other screens can deep-link into them.
@@ -45,11 +56,28 @@ final class AppRouter {
         }
     }
 
-    /// The tab bar's selection, noticing a tap on the tab already selected.
+    /// After the scanner closes: the receipt as a new expense to check, or a
+    /// blank one if the user chose to type it.
+    func scannerClosed() {
+        if let scannedReceipt {
+            receiptDraft = scannedReceipt
+            self.scannedReceipt = nil
+        } else if addsExpenseAfterScan {
+            isAddingExpense = true
+        }
+        addsExpenseAfterScan = false
+    }
+
+        /// The tab bar's selection, noticing a tap on the tab already selected.
     var tabSelection: Binding<AppTab> {
         Binding(
             get: { self.tab },
             set: { newTab in
+                // The camera button opens the scanner and leaves the tab as it was.
+                if newTab == .scanReceipt {
+                    self.isScanningReceipt = true
+                    return
+                }
                 if newTab == self.tab { self.reselect(newTab) }
                 self.tab = newTab
             }
@@ -74,10 +102,26 @@ struct RootView: View {
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
                 NavigationStack(path: $router.settingsPath) { SettingsView() }
             }
+            // Set apart from the tabs as a round button (iOS 26 gives the search role
+            // that place). It never shows a screen: choosing it opens the scanner.
+            Tab("Scan Receipt", systemImage: "camera.viewfinder", value: AppTab.scanReceipt, role: .search) {
+                Color.clear
+            }
         }
         .environment(router)
         .sheet(isPresented: $router.isAddingExpense) {
             ExpenseEditorSheet()
+        }
+        .sheet(isPresented: $router.isScanningReceipt, onDismiss: router.scannerClosed) {
+            ReceiptScanSheet(
+                currencyCode: Money.homeCurrency, purpose: .logPayment,
+                onEnterManually: { router.addsExpenseAfterScan = true }
+            ) { raw in
+                router.scannedReceipt = ExpenseDraft(receipt: raw)
+            }
+        }
+        .sheet(item: $router.receiptDraft) { draft in
+            ExpenseEditorSheet(draft: draft)
         }
         .sheet(isPresented: $router.isReviewing, onDismiss: {
             guard router.sortsTransfersAfterReview else { return }
@@ -114,7 +158,7 @@ struct RootView: View {
         return !AppSettings.hasCompletedOnboarding
     }
 
-    /// `-tab transactions|settings`, `-addExpense`, `-showReview` and `-showSetup` open a
+    /// `-tab transactions|settings`, `-addExpense`, `-scanReceipt`, `-showReview` and `-showSetup` open a
     /// specific screen at launch, so screens can be inspected from the command line. Debug only.
     private func applyDebugLaunchOptions() {
         #if DEBUG
@@ -133,6 +177,7 @@ struct RootView: View {
             router.settingsPath = [route]
         }
         if ProcessInfo.processInfo.arguments.contains("-addExpense") { router.isAddingExpense = true }
+        if ProcessInfo.processInfo.arguments.contains("-scanReceipt") { router.isScanningReceipt = true }
         // `-captureAmount "S$12.50" -captureMerchant "TOAST BOX" -captureCard "DBS"` runs the same
         // code path as the Wallet automation, which the Simulator cannot trigger.
         if defaults.object(forKey: "captureAmount") != nil || defaults.object(forKey: "captureMerchant") != nil {

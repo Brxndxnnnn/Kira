@@ -558,15 +558,35 @@ nonisolated enum ReceiptTextParser {
     static func date(in text: String) -> Date? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
+        let day: Date?
         if let match = text.firstMatch(of: /(\d{4})-(\d{2})-(\d{2})/) {
-            return validDate(Int(match.output.1), Int(match.output.2), Int(match.output.3), calendar)
-        }
-        if let match = text.firstMatch(of: /(?:^|\D)(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})(?!\d)/) {
+            day = validDate(Int(match.output.1), Int(match.output.2), Int(match.output.3), calendar)
+        } else if let match = text.firstMatch(of: /(?:^|\D)(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})(?!\d)/) {
             guard var year = Int(match.output.3) else { return nil }
             if year < 100 { year += 2000 }
-            return validDate(year, Int(match.output.2), Int(match.output.1), calendar)
+            day = validDate(year, Int(match.output.2), Int(match.output.1), calendar)
+        } else {
+            day = nil
         }
-        return nil
+        // The time printed with it ("08:12", "8:12 pm"), when there is one.
+        guard let day, let time = time(in: text) else { return day }
+        return calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: day) ?? day
+    }
+
+    /// The first time of day printed: "23:05", "08:12:44", "8:12 pm", "11.22 PM".
+    static func time(in text: String) -> (hour: Int, minute: Int)? {
+        guard let match = text.firstMatch(of: /(?:^|\D)(\d{1,2})[:.](\d{2})(?::\d{2})?\s?((?i)am|pm)?(?![\d.,])/),
+              var hour = Int(match.output.1), let minute = Int(match.output.2), minute < 60 else { return nil }
+        // "11.22" with no am/pm is a price, not a time; only a colon is enough alone.
+        let separator = text[match.range].contains(":")
+        guard separator || match.output.3 != nil else { return nil }
+        if let meridiem = match.output.3?.lowercased() {
+            guard (1...12).contains(hour) else { return nil }
+            if meridiem == "pm", hour < 12 { hour += 12 }
+            if meridiem == "am", hour == 12 { hour = 0 }
+        }
+        guard hour < 24 else { return nil }
+        return (hour, minute)
     }
 
     private static func validDate(_ year: Int?, _ month: Int?, _ day: Int?, _ calendar: Calendar) -> Date? {
