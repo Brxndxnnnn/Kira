@@ -97,6 +97,8 @@ struct ReviewView: View {
         }
         .sensoryFeedback(.success, trigger: confirmCount)
         .sensoryFeedback(.impact(weight: .medium), trigger: deleteCount)
+        // Review is a sheet over the tabs, so it shows its own Undo bar.
+        .undoDeleteBar()
     }
 
     private var awaitingAmount: [Expense] { pending.filter(\.isAwaitingAmount) }
@@ -136,7 +138,8 @@ struct ReviewView: View {
     private func delete(_ expense: Expense) {
         deleteCount += 1
         withAnimation(Theme.Motion.resolve(Theme.Motion.spring, reduceMotion: reduceMotion)) {
-            ExpenseEditor.delete(expense, in: context)
+            let deleted = ExpenseEditor.delete(expense, in: context)
+            router?.recentlyDeleted = deleted
         }
     }
 }

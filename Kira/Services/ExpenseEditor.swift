@@ -86,9 +86,13 @@ enum ExpenseEditor {
         save(context)
     }
 
-    static func delete(_ expense: Expense, in context: ModelContext) {
+    /// Deletes the payment and returns what Undo needs to put it back.
+    @discardableResult
+    static func delete(_ expense: Expense, in context: ModelContext) -> DeletedExpense {
+        let deleted = DeletedExpense(expense)
         context.delete(expense)
         save(context)
+        return deleted
     }
 
     static func save(_ context: ModelContext) {
