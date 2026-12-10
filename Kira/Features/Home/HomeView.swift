@@ -35,7 +35,7 @@ struct HomeView: View {
 
     /// From this width (an unfolded iPhone Duo, an iPad) the calendar gets a
     /// side of its own. A phone, even a large one, stays one column.
-    static let sideBySideWidth: CGFloat = 700
+    nonisolated static let sideBySideWidth: CGFloat = 700
     @State private var isWide = false
 
     private func period(isWide: Bool) -> some View {
