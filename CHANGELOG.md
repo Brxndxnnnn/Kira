@@ -6,6 +6,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- On a wide screen (an unfolded iPhone Duo, or an iPad), Home puts the month's calendar on the left, always open with larger rings, and everything else on the right, each side scrolling on its own. Tap a day on the left to see it on the right; the month arrows move both. Folded, Home is one column as before.
 - Back up and restore. Settings → Back Up Data saves everything (payments, categories, cards, merchant rules and split bills) in one file to keep in Files or iCloud Drive. Restore from Backup brings it back on a new iPhone or after reinstalling, replacing what's there once you confirm. Kira has no account, so this is how your data moves with you.
 - Scan a receipt to split a bill item by item. Kira reads it on the iPhone (camera or photo), shows what it read beside the photo to check, and keeps the reading whose items, tax and total add up. Then tap who had each item; an item with a quantity can be split into pieces. The photo is never saved.
 - Spend rings on Home: a ring for each day fills against your usual day, coloured by category. Tap a day to see its spending and payments; open the month to see every day.
