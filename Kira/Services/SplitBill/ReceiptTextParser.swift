@@ -306,9 +306,14 @@ nonisolated enum ReceiptTextParser {
             case .item:
                 let (nameQuantity, rawName) = quantity(in: line.name)
                 let qty = line.quantity ?? nameQuantity
-                let name = cleanName(rawName)
+                // "Coffee 3 @ 1.20", "Coffee @ 3.50 each": the price is for one, whatever
+                // the rest of the receipt does.
+                let pricedEach = line.unitPrice == nil && line.name.contains(/@\s*$/)
+                let name = cleanName(rawName.replacing(/\s*@\s*$/, with: ""))
                 let item: RawExtraction.Item
-                if convention == .unitPrice, line.unitPrice == nil, qty > 1 {
+                if pricedEach {
+                    item = .init(name: name, qty: qty, unitPrice: amount, total: amount * Decimal(qty))
+                } else if convention == .unitPrice, line.unitPrice == nil, qty > 1 {
                     // "Kopi x2  1.80": the printed price is for one.
                     item = .init(name: name, qty: qty, unitPrice: amount, total: amount * Decimal(qty))
                 } else {
@@ -373,7 +378,12 @@ nonisolated enum ReceiptTextParser {
     /// sign, so "Table 3. 15 people" stays as it is.
     static func joinSplitDecimals(_ text: String) -> String {
         guard text.contains(where: { "$€£".contains($0) }) else { return text }
-        return text.replacing(/([$€£]\s?\d{1,7})([.,])\s(\d{2})(?!\d)/) { match in
+        // "$1 6.80" as "$16.80": a gap inside the whole number. A lone "$1" is
+        // never an amount on its own (amounts have cents), so nothing is lost.
+        let joinedDigits = text.replacing(/([$€£]\s?\d{1,3})\s(\d{1,4}[.,]\d{2})(?![\d,])/) { match in
+            "\(match.output.1)\(match.output.2)"
+        }
+        return joinedDigits.replacing(/([$€£]\s?\d{1,7})([.,])\s(\d{2})(?!\d)/) { match in
             "\(match.output.1)\(match.output.2)\(match.output.3)"
         }
     }
@@ -464,8 +474,18 @@ nonisolated enum ReceiptTextParser {
         }
         // "Rice x2", "Rice (2x)". The x must start its own word, so the x of
         // "Pepsi Max 2" isn't taken for one.
-        if let match = trimmed.firstMatch(of: /^(.+?)(?:\s+|\s*[(\[])\s*(?:[xX×]\s?(\d{1,2})|(\d{1,2})\s?[xX×])\s*[)\]]?$/),
+        // "*" and "✕" are how the recogniser often reads a printed ×.
+        if let match = trimmed.firstMatch(of: /^(.+?)(?:\s+|\s*[(\[])\s*(?:[xX×✕*]\s?(\d{1,2})|(\d{1,2})\s?[xX×✕*])\s*[)\]]?$/),
            let qty = Int(match.output.2 ?? match.output.3 ?? ""), qty > 0 {
+            return (qty, String(match.output.1).trimmingCharacters(in: .whitespaces))
+        }
+        // "Plain Prata (2)": a bare number in brackets at the end. "(2 pcs)" has a
+        // unit, so it stays in the name.
+        if let match = trimmed.firstMatch(of: /^(.+?)\s*\((\d{1,2})\)$/), let qty = Int(match.output.2), (1...20).contains(qty) {
+            return (qty, String(match.output.1).trimmingCharacters(in: .whitespaces))
+        }
+        // "Coffee 3 @" (from "Coffee 3 @ 1.20"): three at that price each.
+        if let match = trimmed.firstMatch(of: /^(.+?)\s+(\d{1,2})\s?@$/), let qty = Int(match.output.2), qty > 0 {
             return (qty, String(match.output.1).trimmingCharacters(in: .whitespaces))
         }
         if let match = trimmed.firstMatch(of: /^(\d{1,2})\s+(.+)$/), let qty = Int(match.output.1), (1...20).contains(qty),
@@ -485,7 +505,7 @@ nonisolated enum ReceiptTextParser {
     /// app screenshot's "−  2  +" stepper.
     static func standaloneQuantity(in line: String) -> Int? {
         let text = line.trimmingCharacters(in: .whitespaces)
-        if let match = text.firstMatch(of: /^[(\[]?\s*(?:[xX×]\s?(\d{1,2})|(\d{1,2})\s?[xX×])\s*[)\]]?$/) {
+        if let match = text.firstMatch(of: /^[(\[]?\s*(?:[xX×✕*]\s?(\d{1,2})|(\d{1,2})\s?[xX×✕*])\s*[)\]]?$/) {
             return Int(match.output.1 ?? match.output.2 ?? "").flatMap { $0 > 0 ? $0 : nil }
         }
         if let match = text.firstMatch(of: /^[-−–]\s*(\d{1,2})\s*\+$/) { return Int(match.output.1).flatMap { $0 > 0 ? $0 : nil } }

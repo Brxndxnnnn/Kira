@@ -54,9 +54,13 @@ struct SpizzaReceiptTests {
         #expect(raw.items[0].total == d("29.00"))
         #expect(raw.items[0].name.hasPrefix("Large 12\" Pizza"))
 
+        // One pizza each.
         var split = ReceiptSplit(raw)
-        split.splitByQuantity(split.items[0].id, currencyCode: "SGD")
-        #expect(split.items.map(\.total) == [d("14.50"), d("14.50")])
+        split.toggle(0, on: split.items[0].id)
+        split.toggle(1, on: split.items[0].id)
+        split.countUnits(true, on: split.items[0].id)
+        #expect(split.items[0].unitCounts == [0: 1, 1: 1])
+        #expect(ReceiptSplit.unitPrices(of: split.items[0], minorUnitDigits: 2) == [d("14.50"), d("14.50")])
     }
 
     @Test func receiptTotalDifferentFromWhatWasPaidIsFlagged() {

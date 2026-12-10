@@ -13,6 +13,7 @@ nonisolated struct ReceiptWarning: Hashable, Sendable {
         case noItems = "no_items"
         case itemExceedsTotal = "item_exceeds_total"
         case itemCountMismatch = "item_count_mismatch"
+        case lineMathMismatch = "line_math_mismatch"
         // Bounds: the figures can't be right. Must be fixed before the bill is ready.
         case negativeValue = "negative_value"
         case totalAboveCeiling = "total_above_ceiling"
@@ -39,6 +40,7 @@ nonisolated struct ReceiptWarning: Hashable, Sendable {
             case .noItems: "No items were found. Add them by hand."
             case .itemExceedsTotal: "An item costs more than the whole bill."
             case .itemCountMismatch: "The receipt prints a different number of items from the ones found."
+            case .lineMathMismatch: "An item's quantity times its price isn't its line total. Check it against the receipt."
             case .negativeValue: "A price is negative. Discounts aren't supported yet, so fix or remove it."
             case .totalAboveCeiling: "The total is unrealistically large."
             case .rateOutOfRange: "A charge has a rate outside 0–100%."
@@ -136,7 +138,15 @@ nonisolated enum ReceiptValidator {
                 flag(.totalMismatch, "items \(itemsSum) + charges \(chargesSum) vs total \(total)")
             }
         }
-        if let printed = extraction.printedItemCount, !items.isEmpty {
+        // "2 x 3.50  7.50": both prices printed, and they disagree.
+        let lineMath = items.indices.filter { index in
+            guard let unit = items[index].unitPrice, items[index].qty > 1 else { return false }
+            return abs(unit * Decimal(items[index].qty) - items[index].total) > minor
+        }
+        if !lineMath.isEmpty {
+            flag(.lineMathMismatch, "items \(lineMath.map { $0 + 1 })")
+        }
+                if let printed = extraction.printedItemCount, !items.isEmpty {
             let found = items.reduce(0) { $0 + $1.qty }
             if printed != found { flag(.itemCountMismatch, "printed \(printed) vs found \(found)") }
         }
