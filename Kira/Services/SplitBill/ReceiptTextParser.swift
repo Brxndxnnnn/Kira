@@ -274,6 +274,73 @@ nonisolated enum ReceiptTextParser {
         return !words.isDisjoint(with: labelWords)
     }
 
+    /// Words that can follow "Total" on a total line ("Total SGD", "Total (incl.
+    /// GST)", "Total Amount Due"). Anything else makes it a name that starts
+    /// with the word, like "Total Recall DVD".
+    static let totalLineWords: Set = [
+        "total", "amount", "amt", "due", "payable", "pay", "to", "nett", "net", "price", "bill", "sale", "sales", "qty", "item", "items",
+        "incl", "inclusive", "including", "included", "gst", "tax", "vat", "sst", "with", "after", "of", "all",
+        "sgd", "usd", "myr", "rm", "s", "eur", "gbp", "aud", "jpy", "thb", "idr", "cny", "hkd",
+    ]
+
+    static func isTotalLabel(words: [String], compact: String) -> Bool {
+        guard compact.hasPrefix("total") else { return false }
+        // "TOTAL", or "TOTAL:" read as one word with the next ("TOTALSGD").
+        guard let first = words.first, first == "total" else { return compact.count <= 8 }
+        return words.dropFirst().allSatisfy(totalLineWords.contains)
+    }
+
+    /// Why a line with a price isn't counted, in a word or two for the check-the-scan
+    /// screen. Without it a correct exclusion and a mistake look the same.
+    nonisolated enum ExclusionReason: String, Sendable, CaseIterable {
+        case subtotal, payment, promotion, receiptInfo, rounding, repeated, afterTotal, notAnItem
+
+        var label: String {
+            switch self {
+            case .subtotal: "used to share the charges"
+            case .payment: "payment"
+            case .promotion: "promotion"
+            case .receiptInfo: "receipt info"
+            case .rounding: "rounding"
+            case .repeated: "repeated total"
+            case .afterTotal: "after the total"
+            case .notAnItem: "not an item"
+            }
+        }
+    }
+
+    /// The reason a line is left out, for lines that are a subtotal or ignored;
+    /// nil for lines that count.
+    static func exclusionReason(for line: ReceiptLine, in lines: [ReceiptLine]) -> ExclusionReason? {
+        switch line.kind {
+        case .subtotal: return .subtotal
+        case .ignored: break
+        default: return nil
+        }
+        let text = line.name.lowercased()
+        let words = Set(text.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        let compact = text.filter(\.isLetter)
+        let payment: Set = [
+            "cash", "card", "visa", "master", "mastercard", "amex", "nets", "paynow", "paylah", "grabpay", "applepay",
+            "alipay", "wechat", "favepay", "paywave", "contactless", "tender", "tendered", "change", "paid", "payment", "balance",
+        ]
+        if !words.isDisjoint(with: payment) || compact.contains("applepay") { return .payment }
+        let promotion: Set = ["discount", "disc", "voucher", "promo", "promotion", "savings", "saved", "rebate", "combo", "budget", "points", "bogo"]
+        if !words.isDisjoint(with: promotion) || isPairPromotion(text) { return .promotion }
+        if words.contains("rounding") || words.contains("round") || compact.contains("rounding") { return .rounding }
+        let info: Set = [
+            "date", "time", "table", "pax", "server", "cashier", "receipt", "invoice", "bill", "order", "queue",
+            "reg", "uen", "tel", "terminal", "approval", "auth", "trace", "batch", "ref", "txn", "trans",
+        ]
+        if !words.isDisjoint(with: info) { return .receiptInfo }
+        switch classify(line.name) {
+        case .total, .subtotal: return .repeated
+        default: break
+        }
+        if let totalLine = lines.first(where: { $0.kind == .total }), line.id > totalLine.id { return .afterTotal }
+        return .notAnItem
+    }
+
     /// "1-FOR-1", "1 for 1", "BOGO", "Buy 1 Get 1": one price buys two.
     static func isPairPromotion(_ text: String) -> Bool {
         text.contains(/(?i)\b1\s?-?\s?for\s?-?\s?1\b|\bbogo\b|\bbuy\s?1\s?get\s?1\b/)
@@ -411,7 +478,8 @@ nonisolated enum ReceiptTextParser {
         if compact.hasPrefix("subtotal") || (isShort && compact.hasSuffix("subtotal")) { return .subtotal }
         // "Total Tax (9% GST)" is the tax; "Total (incl. GST)" is the bill's total.
         if isTax(label) && !saysIncluded(label) { return .charge }
-        if compact.hasPrefix("total") || compact.hasPrefix("grandtotal") || compact.hasPrefix("amountdue")
+        if isTotalLabel(words: text.split(whereSeparator: { !$0.isLetter }).map(String.init), compact: compact)
+            || compact.hasPrefix("grandtotal") || compact.hasPrefix("amountdue")
             || compact.hasPrefix("amountpayable") || (isShort && compact.hasSuffix("total")) {
             return .total
         }

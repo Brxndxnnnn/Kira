@@ -35,6 +35,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Changed
 
+- Check the Scan shows the items first, then the charges and total with "Matches the receipt" or what's missing, which updates as you change lines. Lines that aren't counted (subtotal, payments, promotions, receipt details) fold into one row, "3 other lines not counted", each with the reason it's left out, and open by themselves when the figures don't add up. Tap one to count it as an item. A name that starts with "Total", like "Total Recall DVD", is no longer taken for the total.
 - Deleting a payment can be undone. A swipe in Transactions, Review or Delete on a payment's screen shows "Deleted … · Undo" for five seconds; Undo puts it back exactly, with its split and who has paid back.
 - Kira's app identifier is now `sg.kiraapp.Kira`, signed by the Kira developer team. iOS treats it as a different app from earlier test builds: back up in Settings first, then delete the old app, install the new one and restore. Kira Auto Track needs adding again.
 - Home is laid out around one card: this month's spending ("Spent this month"), a week of spend rings (each day's spending by category, against your usual day) and today's total. Tap a day to see that day, and the whole of Home follows it; tap the month to see every day's ring. Things to check comes straight after. Spending by category and by what paid (card, account, PayLah! or cash) is one card with a Category / Paid With switch, as ranked bars instead of a donut.
