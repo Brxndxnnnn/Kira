@@ -16,9 +16,15 @@ nonisolated struct AmountEntry: Equatable, Sendable {
     init(amount: Decimal) {
         guard amount > 0 else { return }
         var string = "\(amount.rounded(scale: Self.maxFractionDigits))"
-        if string.contains(".") {
-            while string.hasSuffix("0") { string.removeLast() }
-            if string.hasSuffix(".") { string.removeLast() }
+        // Whole amounts stay whole ("12"); anything with cents shows both digits
+        // ("10.90", not "10.9"), as the amount is written everywhere else.
+        if let dot = string.firstIndex(of: ".") {
+            let fraction = string[string.index(after: dot)...]
+            if fraction.allSatisfy({ $0 == "0" }) {
+                string = String(string[..<dot])
+            } else if fraction.count < Self.maxFractionDigits {
+                string += String(repeating: "0", count: Self.maxFractionDigits - fraction.count)
+            }
         }
         text = string
     }

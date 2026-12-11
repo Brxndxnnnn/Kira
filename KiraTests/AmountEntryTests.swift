@@ -98,7 +98,8 @@ struct AmountEntryTests {
     }
 
     @Test func initialisesFromExistingAmount() {
-        #expect(AmountEntry(amount: Decimal(string: "12.50")!).text == "12.5")
+        #expect(AmountEntry(amount: Decimal(string: "12.50")!).text == "12.50")
+        #expect(AmountEntry(amount: Decimal(string: "10.9")!).text == "10.90")
         #expect(AmountEntry(amount: 40).text == "40")
         #expect(AmountEntry(amount: Decimal(string: "100.00")!).text == "100")
         #expect(AmountEntry(amount: Decimal(string: "3.456")!).text == "3.46")

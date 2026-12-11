@@ -6,6 +6,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- Paid in cash? The round camera button beside the tab bar scans a receipt and fills in a new payment from it: the shop, the total, the date and time printed, Cash as how it was paid, a category guessed from the shop, and the items in the note. Check it and tap Add Expense; nothing is saved until then. "Type It In Instead" opens a blank one.
 - On a wide screen (an unfolded iPhone Duo, or an iPad), Home puts the month's calendar on the left, always open with larger rings, and everything else on the right, each side scrolling on its own. Tap a day on the left to see it on the right; the month arrows move both. Folded, Home is one column as before.
 - Back up and restore. Settings → Back Up Data saves everything (payments, categories, cards, merchant rules and split bills) in one file to keep in Files or iCloud Drive. Restore from Backup brings it back on a new iPhone or after reinstalling, replacing what's there once you confirm. Kira has no account, so this is how your data moves with you.
 - Scan a receipt to split a bill item by item. Kira reads it on the iPhone (camera or photo), shows what it read beside the photo to check, and keeps the reading whose items, tax and total add up. Then tap who had each item. An item with a quantity shows the price of one ("4 × $2.00"); shared, it's split evenly, or set who had how many ("You had 3, Person 2 had 1"), with any not claimed going to you. The photo is never saved.
@@ -36,6 +37,7 @@ User-visible changes to Kira. The format follows [Keep a Changelog](https://keep
 
 ### Changed
 
+- Amounts with cents keep both digits when a payment is edited ("10.90", not "10.9").
 - Check the Scan shows the items first, then the charges and total with "Matches the receipt" or what's missing, which updates as you change lines. Lines that aren't counted (subtotal, payments, promotions, receipt details) fold into one row, "3 other lines not counted", each with the reason it's left out, and open by themselves when the figures don't add up. Tap one to count it as an item. A name that starts with "Total", like "Total Recall DVD", is no longer taken for the total.
 - Deleting a payment can be undone. A swipe in Transactions, Review or Delete on a payment's screen shows "Deleted … · Undo" for five seconds; Undo puts it back exactly, with its split and who has paid back.
 - Kira's app identifier is now `sg.kiraapp.Kira`, signed by the Kira developer team. iOS treats it as a different app from earlier test builds: back up in Settings first, then delete the old app, install the new one and restore. Kira Auto Track needs adding again.
