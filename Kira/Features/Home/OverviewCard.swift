@@ -14,6 +14,19 @@ struct OverviewCard: View {
     /// The oldest entry's date: ‹ stops at its day or month. Nil when there are no entries.
     let earliest: Date?
     let now: Date
+    /// The whole card, as on a phone; or, side by side on a wide screen (an
+    /// unfolded iPhone Duo, an iPad), the summary on one side and the month's
+    /// calendar on the other.
+    var layout: Layout = .full
+
+    enum Layout {
+        /// Total, comparison, the week's rings (the whole month when opened) and today's row.
+        case full
+        /// The same without the calendar, which has a side of its own.
+        case summary
+        /// Only the calendar, always showing the whole month, with month arrows.
+        case calendar
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var animatedTotal: Double = 0
@@ -26,6 +39,25 @@ struct OverviewCard: View {
 
     var body: some View {
         KiraCard {
+            if layout == .calendar {
+                VStack(spacing: Theme.Spacing.l) {
+                    monthHeader
+                    calendarView
+                }
+            } else {
+                summary
+            }
+        }
+        .sensoryFeedback(.selection, trigger: scope)
+        .sensoryFeedback(.selection, trigger: selectedDate)
+        .onChange(of: total, initial: true) { _, value in
+            withAnimation(Theme.Motion.resolve(Theme.Motion.countUp, reduceMotion: reduceMotion)) {
+                animatedTotal = value.doubleValue
+            }
+        }
+    }
+
+    private var summary: some View {
             VStack(spacing: Theme.Spacing.l) {
                 VStack(spacing: Theme.Spacing.xs) {
                     if scope == .day {
@@ -60,21 +92,45 @@ struct OverviewCard: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
 
-                calendarView
+                if layout == .full {
+                    calendarView
+                }
 
                 if scope == .month {
                     todayRow
                         .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                 }
             }
-        }
-        .sensoryFeedback(.selection, trigger: scope)
-        .sensoryFeedback(.selection, trigger: selectedDate)
-        .onChange(of: total, initial: true) { _, value in
-            withAnimation(Theme.Motion.resolve(Theme.Motion.countUp, reduceMotion: reduceMotion)) {
-                animatedTotal = value.doubleValue
+    }
+
+    /// The calendar side's header: ‹ December 2026 ›, always stepping by month.
+    /// Moving to another month shows that month on the other side too.
+    private var monthHeader: some View {
+        let canGoBack = HomePeriod.canStepBack(selectedDate, scope: .month, earliest: earliest)
+        let canGoForward = HomePeriod.canStepForward(selectedDate, scope: .month, today: today)
+        return HStack {
+            stepButton("Previous month", systemImage: "chevron.left") {
+                animate {
+                    selectedDate = HomePeriod.step(selectedDate, by: -1, scope: .month, today: today)
+                    scope = .month
+                }
             }
+            .disabled(!canGoBack)
+            Spacer()
+            Text(HomePeriod.monthStart(selectedDate).formatted(.dateTime.month(.wide).year()))
+                .font(.headline)
+                .contentTransition(.numericText())
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            stepButton("Next month", systemImage: "chevron.right") {
+                animate {
+                    selectedDate = HomePeriod.step(selectedDate, by: 1, scope: .month, today: today)
+                    scope = .month
+                }
+            }
+            .disabled(!canGoForward)
         }
+        .frame(minHeight: 44)
     }
 
     // MARK: - Header
@@ -114,25 +170,36 @@ struct OverviewCard: View {
                 .disabled(!canGoBack)
             }
             Spacer()
-            Button {
-                animate { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(HomePeriod.label(selectedDate, scope: scope, today: today))
-                        .contentTransition(.numericText())
-                    // One chevron that turns, rather than two that swap.
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.bold))
-                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+            if layout == .full {
+                Button {
+                    animate { isExpanded.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(HomePeriod.label(selectedDate, scope: scope, today: today))
+                            .contentTransition(.numericText())
+                        // One chevron that turns, rather than two that swap.
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.bold))
+                            .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .tracking(0.6)
+                    .padding(.horizontal, Theme.Spacing.m)
+                    .padding(.vertical, 6)
+                    .background(Color.kiraFill, in: .capsule)
                 }
-                .font(.subheadline.weight(.bold))
-                .tracking(0.6)
-                .padding(.horizontal, Theme.Spacing.m)
-                .padding(.vertical, 6)
-                .background(Color.kiraFill, in: .capsule)
+                .buttonStyle(PressableStyle())
+                .accessibilityHint(isExpanded ? "Hides the calendar" : "Shows the calendar")
+            } else {
+                // The calendar has its own side, always open: nothing to toggle.
+                Text(HomePeriod.label(selectedDate, scope: scope, today: today))
+                    .contentTransition(.numericText())
+                    .font(.subheadline.weight(.bold))
+                    .tracking(0.6)
+                    .padding(.horizontal, Theme.Spacing.m)
+                    .padding(.vertical, 6)
+                    .background(Color.kiraFill, in: .capsule)
             }
-            .buttonStyle(PressableStyle())
-            .accessibilityHint(isExpanded ? "Hides the calendar" : "Shows the calendar")
             Spacer()
             if showsArrows {
                 stepButton("Next \(unit)", systemImage: "chevron.right") {
@@ -334,8 +401,10 @@ struct OverviewCard: View {
         let month = HomePeriod.monthStart(selectedDate)
         let rows = Self.rows(SpendCalendar.grid(for: month, calendar: calendar))
         let selectedRow = rows.firstIndex { $0.contains { $0.map { calendar.isDate($0, inSameDayAs: selectedDate) } ?? false } } ?? 0
+        let isExpanded = isExpanded || layout == .calendar
+        let cellSize: CGFloat = layout == .calendar ? 54 : 40
         return VStack(spacing: 0) {
-            if isExpanded, scope == .day {
+            if isExpanded, scope == .day, layout != .calendar {
                 // The label says the day; the calendar says which month it's showing.
                 Text(month.formatted(.dateTime.month(.wide).year()))
                     .font(.footnote.weight(.semibold))
@@ -362,12 +431,12 @@ struct OverviewCard: View {
                         ForEach(0..<7, id: \.self) { column in
                             Group {
                                 if let day = rows[index][column] {
-                                    dayCell(day, size: 40, lineWidth: 3.5)
+                                    dayCell(day, size: cellSize, lineWidth: layout == .calendar ? 4.5 : 3.5)
                                 } else {
                                     Color.clear
                                 }
                             }
-                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .frame(maxWidth: .infinity, minHeight: cellSize + 6)
                         }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: index < selectedRow ? .bottom : .top)))
