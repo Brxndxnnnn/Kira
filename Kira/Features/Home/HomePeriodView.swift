@@ -12,6 +12,9 @@ struct HomePeriodView<Attention: View>: View {
     let now: Date
     let earliest: Date?
     let zoom: Namespace.ID
+    /// Side by side, for a wide screen: the month's calendar on the left, the
+    /// rest on the right, each scrolling on its own. Otherwise one column.
+    var isWide = false
     @ViewBuilder var attention: Attention
 
     @Environment(AppRouter.self) private var router
@@ -22,7 +25,7 @@ struct HomePeriodView<Attention: View>: View {
 
     init(
         scope: Binding<HomeScope>, selectedDate: Binding<Date>, isExpanded: Binding<Bool>,
-        now: Date, earliest: Date?, zoom: Namespace.ID, @ViewBuilder attention: () -> Attention
+        now: Date, earliest: Date?, zoom: Namespace.ID, isWide: Bool = false, @ViewBuilder attention: () -> Attention
     ) {
         _scope = scope
         _selectedDate = selectedDate
@@ -30,6 +33,7 @@ struct HomePeriodView<Attention: View>: View {
         self.now = now
         self.earliest = earliest
         self.zoom = zoom
+        self.isWide = isWide
         self.attention = attention()
 
         let calendar = Calendar.current
@@ -49,30 +53,58 @@ struct HomePeriodView<Attention: View>: View {
 
     var body: some View {
         let data = PeriodData(expenses: allExpenses, selectedDate: selectedDate, now: now, calendar: calendar)
-
-        VStack(spacing: Theme.Spacing.xl) {
-            // Anything waiting on the user comes first, so it can't sit unseen
-            // under the calendar. With nothing waiting, it takes no space.
-            attention
-
-            OverviewCard(scope: $scope, selectedDate: $selectedDate, isExpanded: $isExpanded,
-                             data: data, earliest: earliest, now: now)
-
-            if scope == .month, data.isCurrentMonth, data.month.isEmpty {
-                EmptyStateView(
-                    symbol: "sparkles",
-                    title: "A fresh month",
-                    message: "Nothing spent yet this month. Apple Pay payments appear here once capture is set up, or you can add one yourself.",
-                    actionTitle: "Add Expense"
-                ) { router.isAddingExpense = true }
-            } else {
-                let summary = scope == .day ? data.day : data.month
-                if !summary.categories.isEmpty {
-                    SpendingBreakdownCard(summary: summary)
-                        .transition(.opacity)
+        if isWide {
+            HStack(alignment: .top, spacing: Theme.Spacing.xl) {
+                ScrollView {
+                    overview(data, layout: .calendar)
+                        .padding(.vertical, Theme.Spacing.s)
+                        .padding(.bottom, Theme.Spacing.xxl)
                 }
-                paymentsSection(data)
+                .frame(maxWidth: .infinity)
+                ScrollView {
+                    VStack(spacing: Theme.Spacing.xl) {
+                        attention
+                        overview(data, layout: .summary)
+                        details(data)
+                    }
+                    .padding(.vertical, Theme.Spacing.s)
+                    .padding(.bottom, Theme.Spacing.xxl)
+                }
+                .frame(maxWidth: .infinity)
             }
+        } else {
+            VStack(spacing: Theme.Spacing.xl) {
+                // Anything waiting on the user comes first, so it can't sit unseen
+                // under the calendar. With nothing waiting, it takes no space.
+                attention
+                overview(data, layout: .full)
+                details(data)
+            }
+        }
+    }
+
+    private func overview(_ data: PeriodData, layout: OverviewCard.Layout) -> some View {
+        OverviewCard(scope: $scope, selectedDate: $selectedDate, isExpanded: $isExpanded,
+                     data: data, earliest: earliest, now: now, layout: layout)
+    }
+
+    /// What follows the overview: the breakdown and the payments, or a fresh month's welcome.
+    @ViewBuilder
+    private func details(_ data: PeriodData) -> some View {
+        if scope == .month, data.isCurrentMonth, data.month.isEmpty {
+            EmptyStateView(
+                symbol: "sparkles",
+                title: "A fresh month",
+                message: "Nothing spent yet this month. Apple Pay payments appear here once capture is set up, or you can add one yourself.",
+                actionTitle: "Add Expense"
+            ) { router.isAddingExpense = true }
+        } else {
+            let summary = scope == .day ? data.day : data.month
+            if !summary.categories.isEmpty {
+                SpendingBreakdownCard(summary: summary)
+                    .transition(.opacity)
+            }
+            paymentsSection(data)
         }
     }
 

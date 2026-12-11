@@ -33,6 +33,22 @@ struct HomeView: View {
     /// Away longer than this, and Home goes back to this month.
     static let resetAfter: TimeInterval = 5 * 60
 
+    /// From this width (an unfolded iPhone Duo, an iPad) the calendar gets a
+    /// side of its own. A phone, even a large one, stays one column.
+    nonisolated static let sideBySideWidth: CGFloat = 700
+    @State private var isWide = false
+
+    private func period(isWide: Bool) -> some View {
+        HomePeriodView(
+            scope: $scope, selectedDate: $selectedDate, isExpanded: $isExpanded,
+            now: now, earliest: earliest.first?.date, zoom: zoom, isWide: isWide
+        ) {
+            attention
+        }
+        .kiraAnimation(value: thingsToCheck)
+        .kiraAnimation(value: showsCaughtUp)
+    }
+
     static var earliestDescriptor: FetchDescriptor<Expense> {
         var descriptor = FetchDescriptor<Expense>(sortBy: [SortDescriptor(\.date)])
         descriptor.fetchLimit = 1
@@ -50,20 +66,23 @@ struct HomeView: View {
     }
 
     var body: some View {
-        ScrollView {
-            HomePeriodView(
-                scope: $scope, selectedDate: $selectedDate, isExpanded: $isExpanded,
-                now: now, earliest: earliest.first?.date, zoom: zoom
-            ) {
-                attention
+        ZStack {
+            if isWide {
+                // Each side scrolls on its own, so there's no page-wide scroll view.
+                period(isWide: true)
+                    .padding(.horizontal, Theme.Spacing.l)
+            } else {
+                ScrollView {
+                    period(isWide: false)
+                        .padding(.horizontal, Theme.Spacing.l)
+                        .padding(.top, Theme.Spacing.s)
+                        .padding(.bottom, Theme.Spacing.xxl)
+                }
+                .scrollsToTop(on: router.scrollToTopRequests[.home] ?? 0)
             }
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, Theme.Spacing.s)
-            .padding(.bottom, Theme.Spacing.xxl)
-            .kiraAnimation(value: thingsToCheck)
-            .kiraAnimation(value: showsCaughtUp)
         }
-        .scrollsToTop(on: router.scrollToTopRequests[.home] ?? 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= Self.sideBySideWidth } action: { isWide = $0 }
         .background(Color.kiraBackground)
         .navigationTitle("Kira")
         .navigationBarTitleDisplayMode(.inline)
